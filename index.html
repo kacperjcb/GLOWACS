@@ -77,14 +77,14 @@ function begin(planId='',date=today(),history=null,scheduleId=''){
  if(db.draft&&(db.draft.items.length||db.draft.name||db.draft.editingId)){confirmBox('Zastąpić bieżący trening?','Niezapisany trening zostanie usunięty. Zapisane plany i historia pozostaną.',()=>startDraft(planId,date,history,scheduleId));return}
  startDraft(planId,date,history,scheduleId)
 }
-function go(t){if(tab==='team'&&t!=='team')team=[];if(tab==='roles'&&t!=='roles')roles=[];tab=t;render();window.scrollTo({top:0,behavior:'instant'})}
+function go(t){if(t==='account'&&account&&resumePlan){sharedFocus=resumePlan;resumePlan='';t='discover'}if(t!=='discover'&&!resumePlan&&sharedFocus)clearSharedLink();if(tab==='team'&&t!=='team')team=[];if(tab==='roles'&&t!=='roles')roles=[];tab=t;render();window.scrollTo({top:0,behavior:'instant'})}
 function render(){
- const nav=[['session','Trening'],['plans','Plany'],['library','Ćwiczenia'],['history','Historia'],['calendar','Kalendarz'],['stats','Progres'],['reports','Eksport'],['account','Konto']];
+ const nav=[['session','Trening'],['plans','Plany'],['discover','Odkrywaj'],['library','Ćwiczenia'],['history','Historia'],['calendar','Kalendarz'],['stats','Progres'],['reports','Eksport'],['account','Konto']];
  if(account)nav.push(['team',isCoach()?'Trener':'Zespół']);
  if(account?.role==='admin')nav.push(['roles','Role']);
  if(tab==='roles'&&account?.role!=='admin'||tab==='team'&&!account)tab='account';
  $('nav').innerHTML=nav.map(([id,n])=>'<button data-a="nav" data-id="'+id+'" '+(tab===id?'aria-current="page"':'')+'>'+n+'</button>').join('');
- $('main').innerHTML=({session:sessionPage,plans:plansPage,library:libraryPage,history:historyPage,calendar:calendarPage,stats:statsPage,reports:reportPage,account:accountPage,team:teamPage,roles:rolePage})[tab]()+ '<div class="foot">Glowacs Training 3.0 · '+(account?'Konto online':'Tryb gościa')+'</div>';
+ $('main').innerHTML=({session:sessionPage,plans:plansPage,discover:sharedPage,library:libraryPage,history:historyPage,calendar:calendarPage,stats:statsPage,reports:reportPage,account:accountPage,team:teamPage,roles:rolePage})[tab]()+ '<div class="foot">Glowacs Training 3.0 · '+(account?'Konto online':'Tryb gościa')+'</div>';
  updateTimer();
 }
 function prevFor(i){for(const h of sortedHistory()){if(h.id===db.draft?.editingId)continue;const match=h.items.find(x=>(i.exerciseId&&x.exerciseId===i.exerciseId)||x.name.toLowerCase()===i.name.toLowerCase());if(match&&match.sets.length)return datePL(h.date)+' · '+match.sets.map(s=>match.mode==='hold'?s.seconds+' s':s.reps+' powt.').join(' / ')}return ''}
@@ -122,7 +122,8 @@ function sessionPage(){
 function recentSummary(){return '<div class="panel"><h2>Ostatni trening</h2>'+(sortedHistory()[0]?historyCard(sortedHistory()[0],true):empty('Twoje ukończone treningi pojawią się tutaj.'))+'</div>'}
 function plansPage(){
  return heading('Plany treningowe','Twórz szablony i wykorzystuj je w kolejnych sesjach.',btn('new-plan','+ Nowy plan','primary'))+
- (db.plans.length?'<div class="stack">'+db.plans.map(p=>'<div class="panel stack"><div class="row spread"><div class="grow"><h2>'+esc(p.name)+'</h2><small>'+p.items.length+' ćwiczeń · '+totalSets(p.items)+' serii</small></div>'+btn('start-plan','Rozpocznij','primary','data-id="'+esc(p.id)+'"')+'</div><div class="row">'+btn('toggle-plan',planOpen===p.id?'Zwiń':'Edytuj','mini','data-id="'+esc(p.id)+'"')+btn('schedule-plan','Zaplanuj','mini','data-id="'+esc(p.id)+'"')+btn('clone-plan','Kopiuj','mini','data-id="'+esc(p.id)+'"')+btn('delete-plan','Usuń','mini danger','data-id="'+esc(p.id)+'"')+'</div>'+
+ '<div class="row">'+socialBtn('filter','Plany społeczności','top')+(account?socialBtn('filter','Udostępnione przeze mnie','mine'):'')+'</div>'+
+ (db.plans.length?'<div class="stack">'+db.plans.map(p=>'<div class="panel stack"><div class="row spread"><div class="grow"><h2>'+esc(p.name)+'</h2><small>'+p.items.length+' ćwiczeń · '+totalSets(p.items)+' serii</small></div>'+btn('start-plan','Rozpocznij','primary','data-id="'+esc(p.id)+'"')+'</div><div class="row">'+btn('toggle-plan',planOpen===p.id?'Zwiń':'Edytuj','mini','data-id="'+esc(p.id)+'"')+btn('schedule-plan','Zaplanuj','mini','data-id="'+esc(p.id)+'"')+btn('clone-plan','Kopiuj','mini','data-id="'+esc(p.id)+'"')+(account?socialBtn('share','Udostępnij',p.id):'')+btn('delete-plan','Usuń','mini danger','data-id="'+esc(p.id)+'"')+'</div>'+
  (planOpen===p.id?field('Nazwa planu','name',p.name,'data-context="plan-head" data-id="'+esc(p.id)+'"')+p.items.map(i=>exerciseCard(i,p.id)).join('')+btn('pick','+ Dodaj ćwiczenie','','data-context="'+esc(p.id)+'"'):'<small>'+esc(p.items.map(i=>i.name).join(' · ')||'Brak ćwiczeń')+'</small>')+'</div>').join('')+'</div>':empty('Utwórz swój pierwszy plan treningowy.'))
 }
 function libraryPage(){reloadCatalog();
@@ -427,7 +428,136 @@ function removeGlobal(id){
 setInterval(()=>{if(!document.hidden&&(tab==='library'||$('pickerList')))reloadCatalog()},30000);
 window.addEventListener('online',reloadCatalog);
 
-render();setInterval(updateTimer,250);
+let feedMode='top',feedRows=[],feedVersion=0,feedQuery='',sharedFocus='',resumePlan='';
+const planLink=id=>location.origin+location.pathname+'#plan='+id;
+const socialBtn=(action,text,id='',css='mini')=>'<button type="button" class="'+css+'" data-social="'+action+'" data-key="'+esc(id)+'">'+text+'</button>';
+async function planService(op,args={}){
+ const a=account;
+ if(a&&Date.now()>a.until-60000)await rpc('open',{},a);
+ if(a!==account||a?.closed)throw Error('session_expired');
+ const result=await request('/rest/v1/rpc/glowacs_plans',{op,args},a?.token);
+ if(a!==account||a?.closed)throw Error('session_expired');
+ return result;
+}
+function sharedPage(){
+ if(!account&&feedMode==='mine')feedMode='top';
+ loadFeed();
+ const filter=(id,label)=>socialBtn('filter',label,id,feedMode===id&&!sharedFocus?'mini primary':'mini');
+ return heading('Plany społeczności','Ranking według polubień, następnie liczby pobrań.',socialBtn('plans','Moje plany'))+
+ '<div class="panel stack"><div class="row">'+filter('top','Ranking')+filter('new','Najnowsze')+(account?filter('mine','Udostępnione przeze mnie'):'')+socialBtn('refresh','Odśwież')+'</div>'+
+ (sharedFocus?'<small>Plan otwarty z linku</small>':'<label>Szukaj planu lub autora<input type="search" id="socialSearch" value="'+esc(feedQuery)+'" placeholder="np. Push"></label>')+'</div><div class="stack" id="socialList" aria-live="polite">Pobieranie planów…</div>';
+}
+async function loadFeed(){
+ const version=++feedVersion;
+ feedRows=[];
+ try{
+  const rows=await planService(sharedFocus?'get':feedMode==='mine'?'mine':'list',sharedFocus?{id:sharedFocus}:{});
+  if(version!==feedVersion||tab!=='discover')return;
+  feedRows=rows;
+  if(feedMode==='top')feedRows.sort((a,b)=>b.likes-a.likes||b.copies-a.copies);
+  drawFeed();
+ }catch(e){if(version===feedVersion&&$('socialList'))$('socialList').textContent='Nie udało się pobrać planów. Spróbuj odświeżyć listę.'}
+}
+function drawFeed(){
+ if(!$('socialList'))return;
+ const query=sharedFocus?'':feedQuery.trim().toLowerCase();
+ $('socialList').innerHTML=feedRows.map((p,n)=>{
+  if(!(p.title+' '+p.author).toLowerCase().includes(query))return '';
+  const rank=!sharedFocus&&feedMode==='top'?'<span class="tag">#'+(n+1)+'</span> ':'';
+  return '<article class="panel stack"><div class="row spread"><h2>'+rank+esc(p.title)+'</h2><small>'+(p.listed?'Publiczny':'Tylko z linkiem')+'</small></div><div>Autor: '+esc(p.author)+' · Ćwiczenia: '+p.count+'</div><div class="row"><span class="tag">♥ '+p.likes+'</span><small>Pobrania: '+p.copies+'</small></div><div class="row">'+
+   socialBtn('view','Zobacz plan',p.id,'primary')+socialBtn('link','Kopiuj link',p.id)+
+   (account&&!p.mine?socialBtn(p.liked?'unlike':'like',p.liked?'♥ Cofnij polubienie':'♡ Polub',p.id):'')+
+   (p.mine||account?.role==='admin'?socialBtn('withdraw','Wycofaj',p.id,'mini danger'):'')+'</div></article>';
+ }).join('')||empty(sharedFocus?'Ten plan jest niedostępny lub został wycofany.':query?'Brak wyników.':feedMode==='mine'?'Otwórz Moje plany i wybierz Udostępnij.':'Nie ma jeszcze publicznych planów. Udostępnij pierwszy w zakładce Plany.');
+}
+function shareSnapshot(p){
+ return {title:p.name.trim(),items:p.items.map(i=>({name:i.name,mode:i.mode,sets:i.sets.map(s=>({...cleanSet(s,i.mode),done:false}))}))};
+}
+function previewItems(items){
+ return items.map(x=>'<div class="record"><b>'+esc(x.name)+'</b><p>'+esc(summarizeItem(x)||'Bez serii')+'</p><small>'+esc(x.sets.map(s=>[s.rest+' s przerwy',s.rir!==''?'RIR '+s.rir:'',s.rpe!==''?'RPE '+s.rpe:'',s.tempo?'Tempo '+s.tempo:''].filter(Boolean).join(' · ')).join(' / '))+'</small></div>').join('');
+}
+function shareDialog(id){
+ if(!account)return toast('Zaloguj się, aby udostępnić własny plan.');
+ const p=planBy(id);
+ if(!p?.items.length)return toast('Dodaj ćwiczenia do planu.');
+ const snapshot=shareSnapshot(p);
+ if(!snapshot.title||snapshot.title.length>160)return toast('Podaj nazwę planu do 160 znaków.');
+ openModal('Udostępnij plan','<p>Autor: <b>'+esc(account.name)+'</b>. Odbiorcy zobaczą poniższą kopię. Opisy, notatki, progresja, historia i terminy pozostaną prywatne.</p><h3>'+esc(snapshot.title)+'</h3>'+previewItems(snapshot.items)+
+ '<label>Widoczność<select id="planVisibility"><option value="link">Każdy z linkiem</option><option value="public">Publicznie w bibliotece i rankingu</option></select></label><small>Link można przekazać dalej. Późniejsze zmiany oryginału nie zmienią tej kopii. Publikację wycofasz w sekcji Udostępnione przeze mnie.</small>'+socialBtn('publish','Udostępnij kopię','','primary'),{snapshot});
+}
+function showLink(id){
+ openModal('Link do planu','<label>Adres do udostępnienia<input readonly id="planURL" value="'+esc(planLink(id))+'"></label><div class="row">'+socialBtn('link','Kopiuj link',id,'primary')+socialBtn('filter','Moje publikacje','mine')+'</div>');
+}
+async function viewShared(id){
+ const [p]=await planService('get',{id});
+ if(!p)return toast('Plan został wycofany.');
+ p.items=p.items.map(i=>cleanItem({...i,sets:arr(i.sets).filter(s=>s&&typeof s==='object')}));
+ const action=!account?socialBtn('login','Zaloguj się, aby skopiować',id,'primary'):planBy('shared-'+id)?socialBtn('plans','Kopia jest już w moich planach'):socialBtn('copy','Skopiuj do moich planów',id,'primary');
+ openModal(p.title,'<small>Autor: '+esc(p.author)+'</small>'+previewItems(p.items)+'<div class="row">'+action+socialBtn('link','Kopiuj link',id)+'</div>',{publication:p});
+}
+async function copyPlan(id){
+ const p=modalState.publication;
+ if(!account||!p||p.id!==id||planBy('shared-'+id))return;
+ if(blocked)return toast('Najpierw rozwiąż konflikt w zakładce Konto.');
+ const a=account;
+ const plan={id:'shared-'+id,name:p.title,items:p.items.map(x=>{
+  const match=combined().find(e=>e.name.toLowerCase()===x.name.toLowerCase()&&e.mode===x.mode);
+  return {...cleanItem(x),id:uid(),exerciseId:match?.id||uid(),desc:'',progression:'',sets:x.sets.map(s=>({...s,done:false}))};
+ })};
+ db.plans.push(plan);persist();closeModal();planOpen=plan.id;go('plans');
+ const saved=await sync();
+ if(account!==a)return;
+ if(!saved)return toast('Kopia lokalna czeka na synchronizację.');
+ if(!p.mine)try{await planService('copy',{id})}catch{return toast('Plan zapisany. Nie udało się zaktualizować licznika.')}
+ toast('Plan zapisany na Twoim koncie.');
+}
+function clearSharedLink(){
+ sharedFocus=resumePlan='';
+ if(location.hash.startsWith('#plan='))history.replaceState(null,'',location.pathname+location.search);
+}
+async function socialAction(b){
+ const id=b.dataset.key,op=b.dataset.social;
+ switch(op){
+ case 'plans':closeModal();clearSharedLink();go('plans');break;
+ case 'filter':closeModal();clearSharedLink();feedQuery='';feedMode=id;go('discover');break;
+ case 'refresh':await loadFeed();break;
+ case 'share':shareDialog(id);break;
+ case 'publish':{
+  const state=modalState;
+  if(!account||!state.snapshot)return;
+  const r=await planService('publish',{...state.snapshot,listed:$('planVisibility').value==='public'});
+  if(state===modalState)showLink(r.id);else toast('Plan udostępniony. Link znajdziesz w swoich publikacjach.');
+  break;
+ }
+ case 'link':if(await copyText(planLink(id)))toast('Link skopiowany.');else showLink(id);break;
+ case 'view':await viewShared(id);break;
+ case 'login':resumePlan=id;closeModal();go('account');break;
+ case 'copy':await copyPlan(id);break;
+ case 'like':case 'unlike':await planService(op,{id});if(tab==='discover')await loadFeed();break;
+ case 'withdraw':{
+  const row=feedRows.find(p=>p.id===id);
+  if(!row)return;
+  confirmBox('Wycofać „'+row.title+'”?','Link przestanie działać. Znikną też polubienia i licznik pobrań. Oryginał oraz pobrane kopie pozostaną.',async()=>{
+   try{await planService('withdraw',{id});if(tab==='discover')await loadFeed();toast('Publikacja wycofana.')}catch(e){toast(cloudMessage(e))}
+  });break;
+ }
+ }
+}
+document.addEventListener('input',e=>{if(e.target.id==='socialSearch'){feedQuery=e.target.value;drawFeed()}});
+document.addEventListener('click',async e=>{
+ const b=e.target.closest('[data-social]');if(!b||b.disabled)return;
+ b.disabled=true;
+ try{await socialAction(b)}catch(e){toast(e.message.includes('publish_limit')?'Limit 20 publikacji na godzinę.':e.message.includes('invalid_plan')||e.message.includes('check constraint')?'Sprawdź wielkość planu. Maksymalnie 100 ćwiczeń, 100 serii na ćwiczenie i 250 kB.':cloudMessage(e))}
+ finally{b.disabled=false}
+});
+function followPlan(){
+ const match=/^#plan=([0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12})$/i.exec(location.hash);
+ if(match){sharedFocus=match[1];feedQuery='';go('discover')}
+ else if(sharedFocus){sharedFocus='';if(tab==='discover')go('discover')}
+}
+window.addEventListener('hashchange',followPlan);
+
+render();followPlan();setInterval(updateTimer,250);
 if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('./sw.js').catch(e=>console.warn('Tryb offline niedostępny',e));
 </script>
 </body>
