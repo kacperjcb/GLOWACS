@@ -69,25 +69,39 @@ async function sync(){
  })().finally(()=>pushing=null);
  return pushing
 }
+function aliasValue(value){
+ const label=String(value||'').trim();
+ return !label||/@|^Użytkownik\s+[0-9a-f]{8}$|^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(label)?'':label;
+}
+function displayAlias(value){return aliasValue(value)||'Anonim'}
 async function login(register){
  if(loginBusy||account)return;
+ const nick=$('loginAlias').value.trim();
+ if(nick&&!aliasValue(nick))return toast('Wybierz pseudonim bez adresu e-mail i identyfikatora.');
  const email=$('email').value.trim(),password=$('password').value;
  if(!ready||!email||password.length<8){toast('Podaj e-mail i hasło o długości co najmniej 8 znaków.');return}
  loginBusy=true;status('Łączenie…');
  try{
   if(register){
-   await request('/auth/v1/signup',{email,password});
+   await request('/auth/v1/signup',{email,password,...(nick?{data:{glowacs_alias:nick}}:{})});
    openModal('Sprawdź pocztę','<p>Jeśli rejestracja się powiodła, potwierdź adres w wiadomości, a następnie zaloguj się tutaj.</p>');status('Tryb gościa');return
   }
   const x=await request('/auth/v1/token?grant_type=password',{email,password});
   const a={email:x.user.email,token:x.access_token,refresh:x.refresh_token,until:Date.now()+x.expires_in*1000};
   const r=await rpc('open',{},a);
+  const desired=nick||(!aliasValue(r.name)&&aliasValue(x.user.user_metadata?.glowacs_alias).slice(0,80));
+  let aliasWarning=false;
+  if(desired&&desired!==r.name){
+   try{await rpc('rename',{name:desired},a);r.name=desired}
+   catch{aliasWarning=true}
+  }
   const local=JSON.parse(localStorage.getItem(pendingKey(r))||'null');
   const next=normalize(local?.data||r.data||blank());
   Object.assign(a,{id:r.id,name:r.name,role:r.role,rev:r.rev});account=a;db=next;
   dirty=!!local;blocked=dirty&&local.rev!==r.rev;
   planOpen='';stats.exercise='';report.exercise=report.plan='';
   status(blocked?'Konflikt · Konto':dirty?'Oczekuje na zapis':'✓ Konto online');go('account');
+  if(aliasWarning)toast('Zalogowano. Nie udało się zapisać pseudonimu. Spróbuj w zakładce Konto.');
   if(dirty&&!blocked)await sync();
  }finally{loginBusy=false;if(!account)status('Tryb gościa')}
 }
@@ -104,11 +118,11 @@ const isCoach=()=>['coach','admin'].includes(account?.role);
 const rolePL=r=>({client:'Podopieczny',coach:'Trener',admin:'Administrator'})[r]||'';
 function accountPage(){
  if(!account)return heading('Konto','W trybie gościa treningi zapisują się w tej przeglądarce.')+(ready?
- '<div class="panel stack"><label>E-mail<input type="email" autocomplete="email" id="email"></label><label>Hasło · minimum 8 znaków<input type="password" autocomplete="current-password" id="password"></label><div class="row">'+teamBtn('login','Zaloguj się','primary')+teamBtn('signup','Utwórz konto')+'</div><small>Po zamknięciu lub odświeżeniu strony zaloguj się ponownie. Dane gościa pozostają oddzielne.</small></div>':
+ '<div class="panel stack"><label>E-mail<input type="email" autocomplete="email" id="email"></label><label>Hasło · minimum 8 znaków<input type="password" autocomplete="current-password" id="password"></label><label>Pseudonim (opcjonalnie)<input id="loginAlias" autocomplete="off" maxlength="80" placeholder="np. KacperFit"></label><small>Widoczny przy udostępnionych planach i w zespole. Wpisanie pseudonimu zmieni go po zalogowaniu. Zostaw puste, aby zachować obecną nazwę.</small><div class="row">'+teamBtn('login','Zaloguj się','primary')+teamBtn('signup','Utwórz konto')+'</div><small>Po zamknięciu lub odświeżeniu strony zaloguj się ponownie. Dane gościa pozostają oddzielne.</small></div>':
  '<div class="panel stack"><h2>Tryb lokalny</h2><p>Właściciel strony musi jeszcze połączyć aplikację z Supabase w pliku config.js.</p></div>');
  const a=account,guest=load(),hasGuest=guest.plans.length||guest.exercises.length||guest.history.length||guest.draft;
- return heading('Moje konto',esc(a.email),teamBtn('logout','Wyloguj'))+
- '<div class="grid"><section class="panel stack"><div class="row spread"><span class="tag">'+rolePL(a.role)+'</span>'+teamBtn('refresh','Odśwież dane','mini')+'</div><label>Nazwa widoczna dla zespołu<input maxlength="80" id="nickname" value="'+esc(a.name)+'"></label>'+teamBtn('rename','Zapisz nazwę')+'<small style="overflow-wrap:anywhere">ID konta • '+esc(a.id)+'</small>'+teamBtn('copy-id','Kopiuj ID konta','mini')+
+ return heading('Moje konto · '+esc(displayAlias(a.name)),esc(a.email),teamBtn('logout','Wyloguj'))+
+ '<div class="grid"><section class="panel stack"><div class="row spread"><span class="tag">'+rolePL(a.role)+'</span>'+teamBtn('refresh','Odśwież dane','mini')+'</div><label>Pseudonim widoczny przy planach i w zespole<input maxlength="80" id="nickname" value="'+esc(aliasValue(a.name))+'"></label>'+teamBtn('rename','Zapisz pseudonim')+'<details><summary>Weryfikacja konta dla trenera</summary>'+teamBtn('copy-id','Kopiuj ID konta','mini')+'</details>'+
  (blocked?'<div class="stack"><h3>Konflikt wersji</h3><p>Inne urządzenie zmieniło dziennik. Pobierz lokalną kopię przed wyborem wersji.</p>'+btn('backup','Pobierz lokalny JSON')+teamBtn('remote','Wczytaj wersję z chmury')+teamBtn('overwrite','Zastąp chmurę lokalną wersją','danger')+'</div>':teamBtn('sync','Synchronizuj teraz','primary'))+
  (hasGuest?teamBtn('migrate','Skopiuj dziennik gościa na konto'):'')+'<small>Sesja trwa do odświeżenia lub zamknięcia strony. Niewysłane zmiany pozostają w tej przeglądarce do kolejnego logowania.</small></section>'+
  '<section class="panel stack"><h2>Współpraca z trenerem</h2><label>Jednorazowy kod od trenera<input id="invite" autocomplete="off"></label>'+teamBtn('preview','Sprawdź zaproszenie','primary')+teamBtn('team','Otwórz zespół')+
@@ -124,12 +138,12 @@ async function refreshBook(force=false){
 }
 function rolePage(){
  return heading('Uprawnienia','Przed zmianą porównaj pełne ID z identyfikatorem przekazanym przez użytkownika.',teamBtn('roles','Odśwież'))+
- '<div class="panel">'+(roles.map((p,i)=>'<div class="record"><h3>'+esc(p.name)+' · '+rolePL(p.role)+'</h3><small style="overflow-wrap:anywhere">'+esc(p.id)+'</small>'+teamBtn('role',p.role==='coach'?'Odbierz rolę trenera':'Nadaj rolę trenera',p.role==='coach'?'danger':'',idx(i))+'</div>').join('')||empty('Brak innych zalogowanych dotąd użytkowników.'))+'</div>'
+ '<div class="panel">'+(roles.map((p,i)=>'<div class="record"><h3>'+esc(p.name)+' · '+rolePL(p.role)+'</h3><details><summary>Sprawdź ID przed zmianą roli</summary><small style="overflow-wrap:anywhere">'+esc(p.id)+'</small></details>'+teamBtn('role',p.role==='coach'?'Odbierz rolę trenera':'Nadaj rolę trenera',p.role==='coach'?'danger':'',idx(i))+'</div>').join('')||empty('Brak innych zalogowanych dotąd użytkowników.'))+'</div>'
 }
 async function getTeam(){
  if(dirty&&!await sync())return;
  const r=await rpc('team');account.role=r.role;
- team=r.links.map(l=>({...l,history:arr(l.history).filter(Boolean).map(h=>({...h,id:txt(h.id),date:txt(h.date),name:txt(h.name),items:arr(h.items).filter(Boolean).map(i=>cleanItem(i))})),plans:arr(l.plans).filter(Boolean),schedule:arr(l.schedule).filter(Boolean)}));
+ team=r.links.map(l=>({...l,name:displayAlias(l.name),history:arr(l.history).filter(Boolean).map(h=>({...h,id:txt(h.id),date:txt(h.date),name:txt(h.name),items:arr(h.items).filter(Boolean).map(i=>cleanItem(i))})),plans:arr(l.plans).filter(Boolean),schedule:arr(l.schedule).filter(Boolean)}));
  if(!team.some(l=>l.id===filterPerson))filterPerson='';pageLimit=30;go('team')
 }
 function feed(){
@@ -163,7 +177,7 @@ async function guarded(fn){
  try{await fn()}catch(err){toast(cloudMessage(err))}
 }
 function ask(title,body,fn){confirmBox(title,body,()=>guarded(fn))}
-async function showRoles(){roles=await rpc('roles');go('roles')}
+async function showRoles(){roles=(await rpc('roles')).map(p=>({...p,name:displayAlias(p.name)}));go('roles')}
 async function handleTeam(b){
  const {cloud:act,i,j}=b.dataset,l=team[i],entry=l?.entries[j];
  if(act==='signup'||act==='login')return login(act==='signup');
@@ -179,8 +193,8 @@ async function handleTeam(b){
   return ask('Nadpisać wersję w chmurze?','Zastąpisz nowsze dane wersją z tego urządzenia.',async()=>{account.rev=fresh.rev;blocked=false;changeCloud();await sync();render()})
  }
  case 'rename':{
-  const name=$('nickname').value.trim();if(!name)return toast('Wpisz nazwę.');
-  await rpc('rename',{name});account.name=name;toast('Zapisano nazwę');break
+  const name=$('nickname').value.trim();if(!aliasValue(name))return toast('Wpisz pseudonim bez adresu e-mail i identyfikatora.');
+  await rpc('rename',{name});account.name=name;render();toast('Zapisano pseudonim');break
  }
  case 'migrate':{
   if(blocked)return toast('Najpierw rozwiąż konflikt.');
@@ -191,7 +205,7 @@ async function handleTeam(b){
  case 'roles':return showRoles();
  case 'role':{
   const p=roles[i],remove=p.role==='coach';
-  return ask(remove?'Odebrać rolę trenera?':'Nadać rolę trenera?',p.name+' · '+p.id+(remove?' • Usunie powiązania trenerskie, zaproszenia i komentarze z tych współprac.':''),async()=>{await rpc('role',{id:p.id,role:remove?'client':'coach'});team=[];await showRoles()})
+  return ask(remove?'Odebrać rolę trenera?':'Nadać rolę trenera?',p.name+(remove?' • Usunie powiązania trenerskie, zaproszenia i komentarze z tych współprac.':''),async()=>{await rpc('role',{id:p.id,role:remove?'client':'coach'});team=[];await showRoles()})
  }
  case 'invite':{
   const {code}=await rpc('invite');
@@ -200,7 +214,7 @@ async function handleTeam(b){
  case 'copy-code':toast(await copyText($('newCode').value)?'Kod skopiowany':'Zaznacz i skopiuj kod ręcznie');break;
  case 'preview':{
   const code=$('invite').value.trim(),p=await rpc('preview',{code});
-  return ask('Połączyć z trenerem '+p.name+'?', 'ID trenera '+p.id+'. Udostępnisz wszystkie dotychczasowe i przyszłe zapisane treningi, notatki, plany oraz terminy. Trener może pobrać raport i przydzielać plany. Dostęp wyłączysz w Zespole.',async()=>{await rpc('join',{code});await getTeam()})
+  return ask('Połączyć z trenerem '+displayAlias(p.name)+'?', 'Upewnij się, że kod pochodzi od Twojego trenera. Udostępnisz wszystkie dotychczasowe i przyszłe zapisane treningi, notatki, plany oraz terminy. Trener może pobrać raport i przydzielać plany. Dostęp wyłączysz w Zespole.',async()=>{await rpc('join',{code});await getTeam()})
  }
  case 'leave':return ask('Zakończyć współpracę?',l.name+' straci połączenie z Twoim kontem. Wspólne komentarze i propozycje znikną. Wcześniej pobrane kopie pozostaną.',async()=>{await rpc('leave',{link:l.id});team=[];render();await getTeam()});
  case 'calendar':return openModal('Plany · '+l.name,l.plans.map(p=>'<div class="record"><b>'+esc(p.name)+'</b><small>'+esc(arr(p.items).filter(Boolean).map(x=>txt(x.name)).join(', '))+'</small><p>'+esc(l.schedule.filter(s=>s?.planId===p.id).map(s=>datePL(txt(s.date))).join(' · '))+'</p></div>').join('')||empty('Brak planów'));

@@ -21,7 +21,7 @@ nav button{padding:9px 7px}.panel,.record,.stack{overflow-wrap:anywhere;min-widt
 </style>
 </head>
 <body>
-<header class="shell top"><div class="brand"><div class="mark" aria-hidden="true">G</div><div><strong>GLOWACS <span style="color:var(--lime)">TRAINING</span></strong><small>Calisthenics logbook</small></div></div><div class="status" id="status"><b>●</b> Tryb gościa</div></header>
+<header class="shell top"><div class="brand"><div class="mark" aria-hidden="true">G</div><div><strong>GLOWACS <span style="color:var(--lime)">TRAINING</span></strong><small id="brandAlias" style="overflow-wrap:anywhere;max-width:38vw">Calisthenics logbook</small></div></div><div class="status" id="status"><b>●</b> Tryb gościa</div></header>
 <div class="navwrap"><div class="shell"><nav aria-label="Nawigacja" id="nav"></nav></div></div>
 <main class="shell" id="main"></main>
 <div class="timer" id="timer" role="region" aria-label="Timer przerwy"><div class="grow"><small id="timerLabel">Przerwa</small><strong id="timerValue">00:00</strong></div><button data-a="timer-add" class="mini">+15 s</button><button data-a="timer-toggle" class="mini" id="timerToggle">Pauza</button><button data-a="timer-stop" class="mini">Zakończ</button></div>
@@ -79,6 +79,7 @@ function begin(planId='',date=today(),history=null,scheduleId=''){
 }
 function go(t){if(t==='account'&&account&&resumePlan){sharedFocus=resumePlan;resumePlan='';t='discover'}if(t!=='discover'&&!resumePlan&&sharedFocus)clearSharedLink();if(tab==='team'&&t!=='team')team=[];if(tab==='roles'&&t!=='roles')roles=[];tab=t;render();window.scrollTo({top:0,behavior:'instant'})}
 function render(){
+ $('brandAlias').textContent=account?displayAlias(account.name):'Calisthenics logbook';
  const nav=[['session','Trening'],['plans','Plany'],['discover','Odkrywaj'],['library','Ćwiczenia'],['history','Historia'],['calendar','Kalendarz'],['stats','Progres'],['reports','Eksport'],['account','Konto']];
  if(account)nav.push(['team',isCoach()?'Trener':'Zespół']);
  if(account?.role==='admin')nav.push(['roles','Role']);
@@ -124,7 +125,7 @@ function plansPage(){
  return heading('Plany treningowe','Twórz szablony i wykorzystuj je w kolejnych sesjach.',btn('new-plan','+ Nowy plan','primary'))+
  '<div class="row">'+socialBtn('filter','Plany społeczności','top')+(account?socialBtn('filter','Udostępnione przeze mnie','mine'):'')+'</div>'+
  (db.plans.length?'<div class="stack">'+db.plans.map(p=>'<div class="panel stack"><div class="row spread"><div class="grow"><h2>'+esc(p.name)+'</h2><small>'+p.items.length+' ćwiczeń · '+totalSets(p.items)+' serii</small></div>'+btn('start-plan','Rozpocznij','primary','data-id="'+esc(p.id)+'"')+'</div><div class="row">'+btn('toggle-plan',planOpen===p.id?'Zwiń':'Edytuj','mini','data-id="'+esc(p.id)+'"')+btn('schedule-plan','Zaplanuj','mini','data-id="'+esc(p.id)+'"')+btn('clone-plan','Kopiuj','mini','data-id="'+esc(p.id)+'"')+(account?socialBtn('share','Udostępnij',p.id):'')+btn('delete-plan','Usuń','mini danger','data-id="'+esc(p.id)+'"')+'</div>'+
- (planOpen===p.id?field('Nazwa planu','name',p.name,'data-context="plan-head" data-id="'+esc(p.id)+'"')+p.items.map(i=>exerciseCard(i,p.id)).join('')+btn('pick','+ Dodaj ćwiczenie','','data-context="'+esc(p.id)+'"'):'<small>'+esc(p.items.map(i=>i.name).join(' · ')||'Brak ćwiczeń')+'</small>')+'</div>').join('')+'</div>':empty('Utwórz swój pierwszy plan treningowy.'))
+ (planOpen===p.id?field('Nazwa planu','name',p.name,'data-context="plan-head" data-id="'+esc(p.id)+'"')+p.items.map(i=>exerciseCard(i,p.id)).join('')+'<div class="row spread">'+btn('pick','+ Dodaj ćwiczenie','','data-context="'+esc(p.id)+'"')+btn('save-plan','Zapisz plan','primary','data-id="'+esc(p.id)+'"')+'</div><small role="status" id="planSaved">Zmiany zapisują się automatycznie.</small>':'<small>'+esc(p.items.map(i=>i.name).join(' · ')||'Brak ćwiczeń')+'</small>')+'</div>').join('')+'</div>':empty('Utwórz swój pierwszy plan treningowy.'))
 }
 function libraryPage(){reloadCatalog();
  return heading('Biblioteka ćwiczeń','Wspólna biblioteka Glowacs. Twoje wcześniejsze wpisy pozostają prywatne.',account?btn('new-exercise','+ Nowe ćwiczenie','primary'):btn('catalog-login','Zaloguj się, aby dodać','primary'))+
@@ -230,7 +231,31 @@ function autoRest(i,z){
  }
  timerStart(s.rest,i.name)
 }
+async function savePlanNow(id,b){
+ const p=planBy(id),a=account;
+ if(!p||b.disabled)return;
+ const note=$('planSaved');
+ const tell=message=>{if(note&&note.isConnected)note.textContent=message;toast(message)};
+ b.disabled=true;b.textContent='Zapisywanie…';
+ try{
+  if(!a){
+   if(!persist())return tell('Nie udało się zapisać planu w przeglądarce. Pobierz kopię JSON.');
+   tell('✓ Plan zapisany w tej przeglądarce.');
+  }else{
+   if(blocked)return tell('Konflikt wersji. Otwórz Konto, aby wybrać wersję.');
+   if(!dirty&&!pushing)changeCloud();
+   clearTimeout(queued);
+   const ok=await sync();
+   if(account!==a)return;
+   if(!ok||dirty||blocked)return tell(blocked?'Konflikt wersji. Otwórz Konto, aby wybrać wersję.':'Brak potwierdzenia zapisu w chmurze. Sprawdź połączenie i spróbuj ponownie.');
+   tell('✓ Plan zapisany w chmurze.');
+  }
+  if(b.isConnected)b.closest('.panel').querySelector('h2').textContent=p.name;
+ }catch{tell('Brak potwierdzenia zapisu. Spróbuj ponownie.')}
+ finally{b.disabled=false;b.textContent='Zapisz plan'}
+}
 function handleField(el){
+ if($('planSaved'))$('planSaved').textContent='Zmiany zapisują się automatycznie.';
  const {context,field,set}=el.dataset;if(!field)return;
  const value=el.type==='checkbox'?el.checked:el.value;
  if(context==='draft-head'&&db.draft){db.draft[field]=value;persist();return}
@@ -296,6 +321,7 @@ document.addEventListener('click',async e=>{
  case 'start-plan':begin(id);break;
  case 'start-date':begin('',calDay);break;
  case 'start-scheduled':{const s=db.schedule.find(x=>x.id===id);if(s)begin(s.planId,s.date,null,s.id);break}
+ case 'save-plan':await savePlanNow(id,b);break;
  case 'new-plan':promptName('Nowy plan','',name=>{const p={id:uid(),name,items:[]};db.plans.push(p);planOpen=p.id;persist();render()});break;
  case 'confirm-name':{const name=$('modalName').value.trim();if(!name){toast('Podaj nazwę.');return}const fn=modalState.saveName;closeModal();fn?.(name);break}
  case 'toggle-plan':planOpen=planOpen===id?'':id;render();break;
@@ -359,7 +385,7 @@ $('importFile').addEventListener('change',async e=>{const f=e.target.files[0];e.
  }catch(err){toast('Nieprawidłowy plik JSON lub format kopii.')}
 });
 </script>
-<script src="./team.js"></script>
+<script src="./team.js?v=profile1"></script>
 <script>
 let catalog=[], catalogUser=null, catalogEpoch=0, catalogNotice='Pobieranie ćwiczeń…';
 function combined(){return catalog.concat(db.exercises)}
@@ -453,7 +479,7 @@ async function loadFeed(){
  try{
   const rows=await planService(sharedFocus?'get':feedMode==='mine'?'mine':'list',sharedFocus?{id:sharedFocus}:{});
   if(version!==feedVersion||tab!=='discover')return;
-  feedRows=rows;
+  feedRows=rows.map(p=>({...p,author:displayAlias(p.author)}));
   if(feedMode==='top')feedRows.sort((a,b)=>b.likes-a.likes||b.copies-a.copies);
   drawFeed();
  }catch(e){if(version===feedVersion&&$('socialList'))$('socialList').textContent='Nie udało się pobrać planów. Spróbuj odświeżyć listę.'}
@@ -482,7 +508,7 @@ function shareDialog(id){
  if(!p?.items.length)return toast('Dodaj ćwiczenia do planu.');
  const snapshot=shareSnapshot(p);
  if(!snapshot.title||snapshot.title.length>160)return toast('Podaj nazwę planu do 160 znaków.');
- openModal('Udostępnij plan','<p>Autor: <b>'+esc(account.name)+'</b>. Odbiorcy zobaczą poniższą kopię. Opisy, notatki, progresja, historia i terminy pozostaną prywatne.</p><h3>'+esc(snapshot.title)+'</h3>'+previewItems(snapshot.items)+
+ openModal('Udostępnij plan','<p>Autor: <b>'+esc(displayAlias(account.name))+'</b>. Odbiorcy zobaczą poniższą kopię. Opisy, notatki, progresja, historia i terminy pozostaną prywatne.</p><h3>'+esc(snapshot.title)+'</h3>'+previewItems(snapshot.items)+
  '<label>Widoczność<select id="planVisibility"><option value="link">Każdy z linkiem</option><option value="public">Publicznie w bibliotece i rankingu</option></select></label><small>Link można przekazać dalej. Późniejsze zmiany oryginału nie zmienią tej kopii. Publikację wycofasz w sekcji Udostępnione przeze mnie.</small>'+socialBtn('publish','Udostępnij kopię','','primary'),{snapshot});
 }
 function showLink(id){
@@ -493,7 +519,7 @@ async function viewShared(id){
  if(!p)return toast('Plan został wycofany.');
  p.items=p.items.map(i=>cleanItem({...i,sets:arr(i.sets).filter(s=>s&&typeof s==='object')}));
  const action=!account?socialBtn('login','Zaloguj się, aby skopiować',id,'primary'):planBy('shared-'+id)?socialBtn('plans','Kopia jest już w moich planach'):socialBtn('copy','Skopiuj do moich planów',id,'primary');
- openModal(p.title,'<small>Autor: '+esc(p.author)+'</small>'+previewItems(p.items)+'<div class="row">'+action+socialBtn('link','Kopiuj link',id)+'</div>',{publication:p});
+ openModal(p.title,'<small>Autor: '+esc(displayAlias(p.author))+'</small>'+previewItems(p.items)+'<div class="row">'+action+socialBtn('link','Kopiuj link',id)+'</div>',{publication:p});
 }
 async function copyPlan(id){
  const p=modalState.publication;
