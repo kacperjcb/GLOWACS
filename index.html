@@ -66,7 +66,7 @@ const empty=s=>'<div class="empty">'+esc(s)+'</div>';
 const heading=(title,desc,action='')=>'<div class="heading"><div><h1>'+title+'</h1><p>'+desc+'</p></div>'+action+'</div>';
 const attrs=(context,id)=>'data-context="'+esc(context)+'" data-item="'+esc(id)+'"';
 const planBy=id=>db.plans.find(p=>p.id===id);
-const exBy=id=>db.exercises.find(e=>e.id===id);
+const exBy=id=>combined().find(e=>e.id===id);
 const sortedHistory=()=>db.history.slice().sort((a,b)=>b.date.localeCompare(a.date)||db.history.indexOf(b)-db.history.indexOf(a));
 const totalSets=items=>items.reduce((n,i)=>n+i.sets.length,0);
 function startDraft(planId='',date=today(),history=null,scheduleId=''){
@@ -125,11 +125,11 @@ function plansPage(){
  (db.plans.length?'<div class="stack">'+db.plans.map(p=>'<div class="panel stack"><div class="row spread"><div class="grow"><h2>'+esc(p.name)+'</h2><small>'+p.items.length+' ćwiczeń · '+totalSets(p.items)+' serii</small></div>'+btn('start-plan','Rozpocznij','primary','data-id="'+esc(p.id)+'"')+'</div><div class="row">'+btn('toggle-plan',planOpen===p.id?'Zwiń':'Edytuj','mini','data-id="'+esc(p.id)+'"')+btn('schedule-plan','Zaplanuj','mini','data-id="'+esc(p.id)+'"')+btn('clone-plan','Kopiuj','mini','data-id="'+esc(p.id)+'"')+btn('delete-plan','Usuń','mini danger','data-id="'+esc(p.id)+'"')+'</div>'+
  (planOpen===p.id?field('Nazwa planu','name',p.name,'data-context="plan-head" data-id="'+esc(p.id)+'"')+p.items.map(i=>exerciseCard(i,p.id)).join('')+btn('pick','+ Dodaj ćwiczenie','','data-context="'+esc(p.id)+'"'):'<small>'+esc(p.items.map(i=>i.name).join(' · ')||'Brak ćwiczeń')+'</small>')+'</div>').join('')+'</div>':empty('Utwórz swój pierwszy plan treningowy.'))
 }
-function libraryPage(){
- return heading('Biblioteka ćwiczeń','Własne ćwiczenia, opisy techniki i izometria.',btn('new-exercise','+ Nowe ćwiczenie','primary'))+
- '<div class="panel stack"><label>Szukaj<input id="librarySearch" type="search" placeholder="np. muscle-up"></label><div id="libraryItems">'+libraryItems('')+'</div></div>'
+function libraryPage(){reloadCatalog();
+ return heading('Biblioteka ćwiczeń','Wspólna biblioteka Glowacs. Twoje wcześniejsze wpisy pozostają prywatne.',account?btn('new-exercise','+ Nowe ćwiczenie','primary'):btn('catalog-login','Zaloguj się, aby dodać','primary'))+
+ '<div class="panel stack"><div class="row spread"><small id="catalogNotice">'+esc(catalogNotice)+'</small>'+btn("reload-global","Odśwież","mini")+'</div><label>Szukaj<input id="librarySearch" type="search" placeholder="np. muscle-up"></label><div id="libraryItems">'+libraryItems('')+'</div></div>'
 }
-function libraryItems(q){return db.exercises.filter(e=>e.name.toLowerCase().includes(q.toLowerCase())).map(e=>'<div class="record"><div class="row spread"><div class="grow"><h3>'+esc(e.name)+'</h3><small>'+ (e.mode==='hold'?'Izometria':'Powtórzenia')+'</small></div>'+btn('edit-exercise','Edytuj','mini','data-id="'+esc(e.id)+'"')+btn('delete-exercise','Usuń','mini danger','data-id="'+esc(e.id)+'"')+'</div>'+(e.desc?'<p class="muted">'+esc(e.desc)+'</p>':'')+'</div>').join('')||empty('Brak ćwiczeń.')}
+function libraryItems(q){return combined().filter(e=>e.name.toLowerCase().includes(q.toLowerCase())).map(e=>'<div class="record"><div class="row spread"><div class="grow"><h3>'+esc(e.name)+'</h3><small>'+(catalog.includes(e)?'Publiczne · ':'Prywatne · ')+ (e.mode==='hold'?'Izometria':'Powtórzenia')+'</small></div>'+catalogControls(e)+'</div>'+(e.desc?'<p class="muted">'+esc(e.desc)+'</p>':'')+'</div>').join('')||empty('Brak ćwiczeń.')}
 function summarizeItem(i){return i.sets.map(s=>(i.mode==='hold'?s.seconds+' s':s.reps+' powt.')+(s.weight!==''?' · '+s.weight+' kg':'')+(s.superset?' · SS '+s.superset:'')).join(' / ')}
 function historyCard(h,mini=false){
  return '<div class="record"><div class="row spread"><div class="grow"><h3>'+esc(h.name)+'</h3><small>'+esc(datePL(h.date))+' · '+h.items.length+' ćwiczeń · '+totalSets(h.items)+' serii</small></div>'+btn('edit-history','Edytuj','mini','data-id="'+esc(h.id)+'"')+'</div><details '+(mini?'':'open')+'><summary class="muted">Ćwiczenia i wyniki</summary>'+h.items.map(i=>'<div class="record"><b>'+esc(i.name)+'</b><small>'+esc(summarizeItem(i))+'</small>'+(i.progression?'<small>'+esc(i.progression)+'</small>':'')+(i.desc?'<p class="muted">'+esc(i.desc)+'</p>':'')+'</div>').join('')+'</details><div class="row">'+btn('export-day','Eksport dnia','mini','data-date="'+esc(h.date)+'"')+btn('delete-history','Usuń','mini danger','data-id="'+esc(h.id)+'"')+'</div></div>'
@@ -191,16 +191,12 @@ function promptName(title,value,fn){
  openModal(title,'<label>Nazwa<input id="modalName" maxlength="160" value="'+esc(value)+'" placeholder="np. Pull / Push"></label>'+btn('confirm-name','Zapisz','primary'),{saveName:fn})
 }
 function editExercise(e=null){openModal(e?'Edytuj ćwiczenie':'Nowe ćwiczenie','<label>Nazwa<input id="modalName" maxlength="160" value="'+esc(e?.name||'')+'" placeholder="np. Podciąganie"></label><label>Typ<select id="modalMode">'+opt('reps','Powtórzenia',e?.mode||'reps')+opt('hold','Izometria (sekundy)',e?.mode||'reps')+'</select></label><label>Opis<textarea id="modalDesc" placeholder="Technika, wariant">'+esc(e?.desc||'')+'</textarea></label>'+btn('save-exercise','Zapisz ćwiczenie','primary'),{exercise:e})}
-function openPicker(context){
+function openPicker(context){reloadCatalog();
  if(context==='draft'&&!db.draft){startDraft()}
  openModal('Dodaj ćwiczenie','<p class="muted">'+(context==='draft'?'Do bieżącego treningu':'Do planu '+esc(planBy(context)?.name||''))+'</p><label>Wyszukaj lub wpisz nową nazwę<input id="pickerSearch" type="search" maxlength="160" placeholder="np. Front lever"></label><div class="stack" id="pickerList"></div>',{context});pickerList('')
 }
-function pickerList(q){const name=q.trim(),matches=db.exercises.filter(e=>e.name.toLowerCase().includes(name.toLowerCase()));
- $('pickerList').innerHTML=matches.map(e=>btn('choose-exercise','<span class="grow">'+esc(e.name)+' <small>'+ (e.mode==='hold'?'Izometria':'Powtórzenia')+'</small></span> +','choice','data-id="'+esc(e.id)+'"')).join('')+(name&&!db.exercises.some(e=>e.name.toLowerCase()===name.toLowerCase())?btn('new-pick','+ Utwórz i dodaj „'+esc(name)+'”','primary choice'):'')+(!matches.length&&!name?empty('Wpisz nazwę pierwszego ćwiczenia, aby je dodać.'):'');
-}
-function pickNew(){
- let name=$('pickerSearch').value.trim();if(!name)return;const context=modalState.context;
- openModal('Nowe ćwiczenie','<label>Nazwa<input id="modalName" value="'+esc(name)+'" maxlength="160"></label><label>Typ<select id="modalMode">'+opt('reps','Powtórzenia','reps')+opt('hold','Izometria (sekundy)','reps')+'</select></label><label>Opis opcjonalny<textarea id="modalDesc"></textarea></label>'+btn('save-exercise','Utwórz i dodaj','primary'),{context})
+function pickerList(q){const name=q.trim(),matches=combined().filter(e=>e.name.toLowerCase().includes(name.toLowerCase()));
+ $('pickerList').innerHTML=matches.map(e=>btn('choose-exercise','<span class="grow">'+esc(e.name)+' <small>'+(catalog.includes(e)?'Publiczne · ':'Prywatne · ')+ (e.mode==='hold'?'Izometria':'Powtórzenia')+'</small></span> +','choice','data-id="'+esc(e.id)+'"')).join('')+(account&&name.length>0&&name.length<=100?btn('new-pick','+ Utwórz i dodaj „'+esc(name)+'”','primary choice'):'')+(!matches.length?empty(account?'Wpisz nazwę ćwiczenia lub dodaj nowe.':'Brak wyników. Zaloguj się, aby dodać ćwiczenie.'):'');
 }
 function addToContext(e,context){
  const list=context==='draft'?db.draft?.items:planBy(context)?.items;if(!list){closeModal();toast('Nie znaleziono planu.');return}
@@ -306,8 +302,12 @@ document.addEventListener('click',async e=>{
  case 'delete-plan':confirmBox('Usunąć plan?','Plan oraz jego zaplanowane wystąpienia zostaną usunięte. Historia pozostanie.',()=>{db.plans=db.plans.filter(p=>p.id!==id);db.schedule=db.schedule.filter(s=>s.planId!==id);if(planOpen===id)planOpen='';persist();render()});break;
  case 'pick':openPicker(c);break;
  case 'choose-exercise':{const ex=exBy(id);if(ex)addToContext(ex,modalState.context);break}
- case 'new-pick':pickNew();break;
- case 'new-exercise':editExercise();break;
+ case 'new-pick':publicForm($('pickerSearch').value.trim(),modalState.context);break;
+ case 'new-exercise':publicForm();break;
+ case 'catalog-login':go('account');break;
+ case 'reload-global':reloadCatalog();break;
+ case 'publish-global':publishGlobal(b);break;
+ case 'remove-global':removeGlobal(id);break;
  case 'edit-exercise':editExercise(exBy(id));break;
  case 'save-exercise':{const name=$('modalName').value.trim();if(!name){toast('Podaj nazwę ćwiczenia.');return}const {exercise,context}=modalState;
  if(db.exercises.some(e=>e.name.toLowerCase()===name.toLowerCase()&&e.id!==exercise?.id)){toast('Ćwiczenie o tej nazwie już istnieje.');return}
@@ -360,6 +360,73 @@ $('importFile').addEventListener('change',async e=>{const f=e.target.files[0];e.
 </script>
 <script src="./team.js"></script>
 <script>
+let catalog=[], catalogUser=null, catalogEpoch=0, catalogNotice='Pobieranie ćwiczeń…';
+function combined(){return catalog.concat(db.exercises)}
+function refreshLists(){
+ if($('libraryItems')) $('libraryItems').innerHTML=libraryItems($('librarySearch').value);
+ if($('pickerList')&&$('pickerSearch')) pickerList($('pickerSearch').value);
+ if($('catalogNotice')) $('catalogNotice').textContent=catalogNotice;
+}
+async function catalogCall(data,a){
+ if(a&&Date.now()>a.until-60000) await rpc('open',{},a);
+ if(a!==account||a?.closed)throw Error('session_expired');
+ return request('/rest/v1/rpc/'+(data?'glowacs_publish':'glowacs_catalog'),data||{},a?.token);
+}
+async function reloadCatalog(){
+ const epoch=++catalogEpoch,a=account;
+ if(a!==catalogUser){catalog=[];catalogUser=a;refreshLists()}
+ try{
+  const list=await catalogCall(null,a);
+  if(epoch!==catalogEpoch||a!==account)return;
+  if(!Array.isArray(list))throw Error();
+  catalog=list;
+  catalogNotice='Publiczne ćwiczenia: '+list.length;
+ }catch{
+  if(epoch!==catalogEpoch||a!==account)return;
+  catalogNotice='Nie udało się odświeżyć biblioteki. Sprawdź połączenie.';
+ }
+ refreshLists();
+}
+function catalogControls(e){
+ const data='data-id="'+esc(e.id)+'"';
+ if(!catalog.includes(e)) return btn('edit-exercise','Edytuj','mini',data)+btn('delete-exercise','Usuń','mini danger',data);
+ return account && (account.role==='admin'||(catalogUser===account&&e.mine))?btn('remove-global','Usuń publiczne','mini danger',data):'';
+}
+function publicForm(name='',context){
+ if(!account)return toast('Zaloguj się, aby dodać ćwiczenie.');
+ openModal('Dodaj do wspólnej biblioteki','<p class="muted">Nazwę, typ i opis zobaczą wszyscy, także goście. Pomiń dane osobowe i prywatne notatki.</p><label>Nazwa<input id="modalName" maxlength="100" value="'+esc(name)+'" placeholder="np. Podciąganie australijskie"></label><label>Typ<select id="modalMode"><option value="reps">Powtórzenia</option><option value="hold">Izometria (sekundy)</option></select></label><label>Opis (opcjonalny)<textarea maxlength="600" id="modalDesc" placeholder="Jak wykonać ćwiczenie?"></textarea></label>'+btn('publish-global',context?'Opublikuj i dodaj':'Opublikuj ćwiczenie','primary'),{context});
+}
+async function publishGlobal(button){
+ const a=account,state=modalState,name=$('modalName').value.trim(),mode=$('modalMode').value,desc=$('modalDesc').value.trim();
+ if(!a||button.disabled)return;
+ if(!name)return toast('Podaj nazwę ćwiczenia.');
+ button.disabled=true;
+ try{
+  const item=await catalogCall({op:'create',args:{name,mode,desc}},a);
+  if(a!==account)return;
+  catalog=[item,...catalog.filter(x=>x.id!==item.id)];
+  if(state===modalState){
+   if(state.context)addToContext(item,state.context);
+   else {closeModal();if($('librarySearch'))$('librarySearch').value='';toast('Ćwiczenie jest już publiczne.')}
+  }
+  refreshLists();reloadCatalog();
+ }catch(e){
+  toast(e.message.includes('duplicate key')?'Ta nazwa i typ są już w bibliotece.':e.message.includes('catalog_limit')?'Limit 30 ćwiczeń na godzinę. Spróbuj później.':cloudMessage(e));
+ }finally{button.disabled=false}
+}
+function removeGlobal(id){
+ const a=account,item=catalog.find(x=>x.id===id);
+ if(!a||!item)return;
+ confirmBox('Usunąć „'+item.name+'” ze wspólnej biblioteki?','Ćwiczenie zniknie z listy u wszystkich. Zapisane plany i treningi pozostaną.',async()=>{
+  try{
+   await catalogCall({op:'remove',args:{id:id.slice(7)}},a);
+   catalog=catalog.filter(x=>x.id!==id);refreshLists();reloadCatalog();toast('Usunięto ze wspólnej biblioteki.');
+  }catch(e){toast(cloudMessage(e))}
+ });
+}
+setInterval(()=>{if(!document.hidden&&(tab==='library'||$('pickerList')))reloadCatalog()},30000);
+window.addEventListener('online',reloadCatalog);
+
 render();setInterval(updateTimer,250);
 if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('./sw.js').catch(e=>console.warn('Tryb offline niedostępny',e));
 </script>
