@@ -58,15 +58,17 @@ nav button{padding:9px 7px}.panel,.record,.stack{overflow-wrap:anywhere;min-widt
  .draft-set{grid-template-columns:18px minmax(0,1fr) minmax(0,1fr) auto;gap:6px}
  .draft-set input:not([type=checkbox]){min-height:44px;padding-inline:7px}
 }
+.timer-sound-settings{margin-top:16px}.timer #timerDetails{max-width:280px}.timer #timerDetails[hidden],.timer button[hidden]{display:none}
 </style>
 </head>
 <body>
 <header class="shell top"><div class="brand"><div class="mark" aria-hidden="true">G</div><div><strong>GLOWACS <span style="color:var(--lime)">TRAINING</span></strong><small id="brandAlias" style="overflow-wrap:anywhere;max-width:38vw">Calisthenics logbook</small></div></div><div class="status" id="status"><b>●</b> Tryb gościa</div></header>
 <div class="navwrap"><div class="shell"><div class="mobile-menu" id="mobileMenu"><button type="button" id="menuToggle" data-a="toggle-menu" aria-expanded="false" aria-controls="nav"><span class="menu-icon" aria-hidden="true"><span></span><span></span><span></span></span> Menu</button><small id="menuPage" aria-hidden="true"></small></div><nav aria-label="Nawigacja" id="nav"></nav></div></div>
 <main class="shell" id="main"></main>
-<div class="timer" id="timer" role="region" aria-label="Timer przerwy"><div class="grow"><small id="timerLabel">Przerwa</small><strong id="timerValue">00:00</strong></div><button data-a="timer-add" class="mini">+15 s</button><button data-a="timer-toggle" class="mini" id="timerToggle">Pauza</button><button data-a="timer-stop" class="mini">Zakończ</button></div>
+<div class="timer" id="timer" role="region" aria-label="Timer treningu"><div class="grow"><small id="timerLabel">Przerwa</small><strong id="timerValue">00:00</strong><small id="timerDetails" hidden></small></div><button id="timerAdd" data-a="timer-add" class="mini">+15 s</button><button data-a="timer-toggle" class="mini" id="timerToggle">Pauza</button><button data-a="timer-stop" class="mini">Zakończ</button></div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <div class="overlay" id="overlay" aria-hidden="true"><div class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle" id="modal"></div></div>
+<input type="file" id="soundFile" accept="audio/*,.wav,.mp3,.ogg,.m4a" hidden>
 <input type="file" id="importFile" accept=".json,application/json" hidden>
 <script src="./config.js"></script>
 <script>
@@ -180,7 +182,7 @@ function render(){
  if(tab==='roles'&&account?.role!=='admin'||tab==='team'&&!account)tab='account';
  $('menuPage').textContent=nav.find(([id])=>id===tab)?.[1]||'';
  $('nav').innerHTML=nav.map(([id,n])=>'<button data-a="nav" data-id="'+id+'" '+(tab===id?'aria-current="page"':'')+'>'+n+'</button>').join('');
- $('main').innerHTML=guestNotice()+({session:()=>sessionPage(expanded),plans:plansPage,discover:sharedPage,library:libraryPage,history:historyPage,calendar:calendarPage,stats:statsPage,reports:reportPage,account:accountPage,team:teamPage,roles:rolePage})[tab]()+ '<div class="foot">Glowacs Training 3.0 · '+(account?'Konto online':'Tryb gościa')+'</div>';
+ $('main').innerHTML=guestNotice()+({session:()=>sessionPage(expanded),plans:plansPage,discover:sharedPage,library:libraryPage,history:historyPage,calendar:calendarPage,stats:statsPage,reports:reportPage,account:accountPage,team:teamPage,roles:rolePage})[tab]()+ (tab==='account'?timerSoundSettings():'')+'<div class="foot">Glowacs Training 3.0 · '+(account?'Konto online':'Tryb gościa')+'</div>';
  updateTimer();
 }
 function prevFor(i){for(const h of sortedHistory()){if(h.id===db.draft?.editingId)continue;const match=h.items.find(x=>(i.exerciseId&&x.exerciseId===i.exerciseId)||x.name.toLowerCase()===i.name.toLowerCase());if(match&&match.sets.length)return datePL(h.date)+' · '+match.sets.map(s=>match.mode==='hold'?s.seconds+' s':s.reps+' powt.').join(' / ')}return ''}
@@ -251,7 +253,7 @@ function sessionPage(expanded=new Set()){
  '<div class="line"></div>'+recentSummary();
  const count=totalSets(d.items),done=d.items.reduce((n,i)=>n+i.sets.filter(s=>s.done).length,0);
  return heading(d.editingId?'Edytuj trening':'Aktywny trening',d.editingId?'Zaktualizuj zapis w historii.':'Wyniki są zapisywane podczas edycji.',btn('save-session',d.editingId?'Zapisz zmiany':'Zakończ trening','primary'))+
- '<div class="panel stack"><div class="row spread"><span class="tag" id="progress-count">'+done+' / '+count+' wykonanych serii</span>'+btn('custom-timer','Ustaw timer','mini')+'</div><details class="quiet-details" data-session-details="training-info" '+(expanded.has('training-info')?'open':'')+'><summary>Nazwa, data i opcje treningu</summary><div class="fields">'+field('Nazwa treningu','name',d.name,'data-context="draft-head"','text','placeholder="np. Pull"')+field('Data','date',d.date,'data-context="draft-head"','date')+'</div><div class="row">'+btn('discard-session',d.editingId?'Anuluj edycję':'Porzuć trening','mini danger')+'</div></details></div>'+
+ '<div class="panel stack"><div class="row spread"><span class="tag" id="progress-count">'+done+' / '+count+' wykonanych serii</span>'+btn('custom-timer','Timer: przerwa / EMOM','mini')+'</div><details class="quiet-details" data-session-details="training-info" '+(expanded.has('training-info')?'open':'')+'><summary>Nazwa, data i opcje treningu</summary><div class="fields">'+field('Nazwa treningu','name',d.name,'data-context="draft-head"','text','placeholder="np. Pull"')+field('Data','date',d.date,'data-context="draft-head"','date')+'</div><div class="row">'+btn('discard-session',d.editingId?'Anuluj edycję':'Porzuć trening','mini danger')+'</div></details></div>'+
  '<div class="stack">'+d.items.map(i=>sessionExerciseCard(i,expanded)).join('')+(d.items.length?'':empty('Dodaj pierwsze ćwiczenie.'))+'</div>'+
  '<div class="row">'+btn('pick','+ Dodaj ćwiczenie','primary','data-context="draft"') +btn('save-session',d.editingId?'Zapisz zmiany':'Zakończ trening','')+'</div>'
 }
@@ -403,15 +405,36 @@ function saveCompleted(){
  if(d.scheduleId)db.schedule=db.schedule.filter(s=>s.id!==d.scheduleId);db.draft=null;db.timer=null;persist();go('history');toast('Trening zapisany.')};
  if(!d.editingId&&d.items.some(i=>i.sets.some(s=>!s.done))){confirmBox('Zakończyć trening?','Niezaznaczone serie też zostaną zapisane z wpisanymi wynikami. Jeśli chcesz je pominąć, usuń je przed zapisem.',done)}else done()
 }
-function timerStart(seconds,label='Przerwa'){seconds=num(seconds);if(!seconds)return;db.timer={end:Date.now()+seconds*1000,paused:0,label};persist();updateTimer()}
+function timerStart(seconds,label='Przerwa'){seconds=num(seconds);if(!seconds)return;emom=null;prepareTimerSound();db.timer={end:Date.now()+seconds*1000,paused:0,label};persist();updateTimer()}
 function timerRemaining(){return db.timer?Math.max(0,db.timer.paused||Math.ceil((db.timer.end-Date.now())/1000)):0}
 let timerNotified=false;
+function clockText(seconds){
+ return String(Math.floor(seconds/60)).padStart(2,'0')+':'+String(seconds%60).padStart(2,'0');
+}
 function updateTimer(){
+ if(emom&&emom.draft!==db.draft)emom=null;
+ if(emom){
+  if(!document.hidden)advanceEmom();
+  $('timer').classList.add('on');
+  $('timerValue').textContent=clockText(emomLeft());
+  $('timerLabel').textContent=emom.finished?'EMOM zakończony':emom.paused!==null?'EMOM · pauza':'EMOM · do końca interwału';
+  $('timerDetails').hidden=false;
+  const target=emom.target;
+  const setNumber=target.item.sets.indexOf(target.set)+1;
+  $('timerDetails').textContent=emom.finished?'0 serii do wykonania':
+   pendingEmomSets(emom.draft).length+' serii do wykonania'+(setNumber?' · '+target.item.name+' · seria '+setNumber:'');
+  $('timerAdd').hidden=true;
+  $('timerToggle').textContent=emom.paused!==null?'Wznów':'Pauza';
+  $('timerToggle').disabled=emom.finished;
+  return;
+ }
+ $('timerAdd').hidden=false;$('timerDetails').hidden=true;
  const t=db.timer;if(!t){$('timer').classList.remove('on');timerNotified=false;return}
- $('timer').classList.add('on');let left=timerRemaining();$('timerValue').textContent=String(Math.floor(left/60)).padStart(2,'0')+':'+String(left%60).padStart(2,'0');$('timerLabel').textContent=left?t.label:'Koniec przerwy';$('timerToggle').textContent=t.paused?'Wznów':'Pauza';$('timerToggle').disabled=!left;
- if(left)timerNotified=false;else if(!timerNotified){timerNotified=true;toast('Czas przerwy minął!');try{navigator.vibrate?.([180,80,180])}catch{}}
+ $('timer').classList.add('on');let left=timerRemaining();$('timerValue').textContent=clockText(left);$('timerLabel').textContent=left?t.label:'Koniec przerwy';$('timerToggle').textContent=t.paused?'Wznów':'Pauza';$('timerToggle').disabled=!left;
+ if(left)timerNotified=false;else if(!timerNotified){timerNotified=true;playTimerSound();toast('Czas przerwy minął!');try{navigator.vibrate?.([180,80,180])}catch{}}
 }
 function autoRest(i,z){
+ if(emom&&emom.draft===db.draft&&!emom.finished)return;
  const s=i.sets[z];if(!s||!s.done||!db.draft)return;
  if(s.superset){
  const group=db.draft.items.flatMap(j=>j.sets.map((set,k)=>({set,k}))).filter(x=>x.k===z&&x.set.superset.toUpperCase()===s.superset.toUpperCase());
@@ -583,12 +606,27 @@ document.addEventListener('click',async e=>{
  case 'csv':case 'xlsx':case 'sheets':await exportReport(a);break;
  case 'backup':backup();break;
  case 'import':$('importFile').click();break;
- case 'start-rest':{const i=contextItem(b);if(i)timerStart(i.sets[Number(b.dataset.set)]?.rest,i.name);break}
- case 'custom-timer':openModal('Timer przerwy','<label>Czas w sekundach<input id="modalSeconds" type="number" min="1" max="86400" value="90" inputmode="numeric"></label>'+btn('start-custom-timer','Uruchom','primary'));break;
- case 'start-custom-timer':{const s=num($('modalSeconds').value);if(!s){toast('Podaj dodatni czas.');return}closeModal();timerStart(s);break}
+ case 'start-rest':{const i=contextItem(b);if(i){if(emom?.draft===db.draft&&!emom?.finished&&emom)return toast('Zakończ EMOM, aby uruchomić zwykłą przerwę.');timerStart(i.sets[Number(b.dataset.set)]?.rest,i.name);}break}
+ case 'custom-timer':timerSetup();break;
+ case 'choose-rest':timerSetup('rest');break;
+ case 'choose-emom':timerSetup('emom');break;
+ case 'start-custom-timer':{
+  const seconds=Math.round(Number($('modalSeconds').value));
+  if(!Number.isFinite(seconds)||seconds<1||seconds>86400){toast('Podaj czas od 1 do 86400 sekund.');return}
+  closeModal();timerStart(seconds);
+  break;
+ }
+ case 'start-emom':{
+  const seconds=Number($('modalEmom').value);
+  if(!beginEmom(seconds))return toast('Dodaj przynajmniej jedną niewykonaną serię.');
+  closeModal();prepareTimerSound();updateTimer();break;
+ }
+ case 'sound-preview':await playTimerSound(true);break;
+ case 'sound-add':prepareTimerSound();$('soundFile').click();break;
+ case 'sound-remove':if(saveTimerSound({selected:timerSound.selected==='custom'?'beep':timerSound.selected,custom:null})){customAudio=null;render()}break;
  case 'timer-add':if(db.timer){if(db.timer.paused)db.timer.paused+=15;else db.timer.end=Math.max(Date.now(),db.timer.end)+15000;persist();updateTimer()}break;
- case 'timer-toggle':if(db.timer&&timerRemaining()){if(db.timer.paused){db.timer.end=Date.now()+db.timer.paused*1000;db.timer.paused=0}else db.timer.paused=timerRemaining();persist();updateTimer()}break;
- case 'timer-stop':db.timer=null;persist();updateTimer();break;
+ case 'timer-toggle':if(emom){toggleEmom();break}if(db.timer&&timerRemaining()){if(db.timer.paused){prepareTimerSound();db.timer.end=Date.now()+db.timer.paused*1000;db.timer.paused=0}else db.timer.paused=timerRemaining();persist();updateTimer()}break;
+ case 'timer-stop':if(emom){emom=null}else if(db.timer){db.timer=null;persist()}updateTimer();break;
 
  case 'close-modal':closeModal();break;
  case 'confirm':{const fn=modalState.confirm;closeModal();fn?.();break}
@@ -820,6 +858,183 @@ function followPlan(){
 }
 window.addEventListener('hashchange',followPlan);
 
+const soundKey='glowacs_timer_sound_v1';
+const sounds={
+ beep:{label:'Krótki sygnał',notes:[880]},
+ double:{label:'Podwójny sygnał',notes:[740,980]},
+ chime:{label:'Dzwonek',notes:[523.25,659.25,783.99]},
+ silent:{label:'Wyciszony',notes:[]}
+};
+function loadTimerSound(){
+ try{
+  const data=JSON.parse(localStorage.getItem(soundKey)||'{}');
+  const custom=typeof data.custom?.base64==='string'&&data.custom.base64.length<=700000?data.custom:null;
+  const selected=Object.hasOwn(sounds,data.selected)||(data.selected==='custom'&&custom)?data.selected:'beep';
+  return {selected,custom};
+ }catch{return {selected:'beep',custom:null}}
+}
+let timerSound=loadTimerSound(),audioContext,customAudio=null;
+function saveTimerSound(settings){
+ try{localStorage.setItem(soundKey,JSON.stringify(settings));timerSound=settings;return true}
+ catch{toast('Nie udało się zapisać ustawienia dźwięku.');return false}
+}
+function timerSoundSettings(){
+ return '<section class="panel stack timer-sound-settings"><h2>Dźwięk timera</h2>'+
+  '<label>Sygnał końca przerwy lub interwału<select id="timerSound">'+
+  Object.entries(sounds).map(([id,value])=>opt(id,esc(value.label),timerSound.selected)).join('')+
+  (timerSound.custom?opt('custom','Własny · '+esc(timerSound.custom.name),timerSound.selected):'')+
+  '</select></label><div class="row">'+btn('sound-preview','Odsłuchaj','mini')+btn('sound-add','Wczytaj dźwięk','mini')+
+  (timerSound.custom?btn('sound-remove','Usuń własny dźwięk','mini'):'')+
+  '</div><small>Własny plik do 500 kB i 20 s zapisuje się w tej przeglądarce.</small></section>';
+}
+async function readyAudio(){
+ const Context=window.AudioContext||window.webkitAudioContext;
+ if(!Context)return null;
+ try{
+  audioContext ||= new Context();
+  if(audioContext.state!=='running')await audioContext.resume();
+  return audioContext;
+ }catch{return null}
+}
+function decodeSavedSound(context,file){
+ if(customAudio?.base64===file.base64)return customAudio.audio;
+ const bytes=Uint8Array.from(atob(file.base64),ch=>ch.charCodeAt(0));
+ const audio=context.decodeAudioData(bytes.buffer).catch(error=>{
+  if(customAudio?.audio===audio)customAudio=null;
+  throw error;
+ });
+ customAudio={base64:file.base64,audio};
+ return audio;
+}
+async function prepareTimerSound(){
+ if(timerSound.selected==='silent')return;
+ const context=await readyAudio();
+ if(context&&timerSound.selected==='custom'&&timerSound.custom){
+  try{await decodeSavedSound(context,timerSound.custom)}catch{}
+ }
+}
+async function playTimerSound(preview=false){
+ const choice=timerSound;
+ if(choice.selected==='silent'){if(preview)toast('Timer jest wyciszony.');return}
+ try{
+  const context=await readyAudio();
+  if(!context){if(preview)toast('Dźwięk jest niedostępny w tej przeglądarce.');return}
+  if(choice.selected==='custom'&&choice.custom){
+   const buffer=await decodeSavedSound(context,choice.custom);
+   const source=context.createBufferSource(), gain=context.createGain();
+   gain.gain.value=.65;source.buffer=buffer;source.connect(gain);gain.connect(context.destination);source.start();
+   return;
+  }
+  for(const [index,frequency] of (sounds[choice.selected]?.notes||sounds.beep.notes).entries()){
+   const start=context.currentTime+index*.17;
+   const tone=context.createOscillator(),gain=context.createGain();
+   tone.type=choice.selected==='chime'?'sine':'triangle';tone.frequency.value=frequency;
+   gain.gain.setValueAtTime(.001,start);gain.gain.exponentialRampToValueAtTime(.13,start+.02);
+   gain.gain.exponentialRampToValueAtTime(.001,start+.16);
+   tone.connect(gain);gain.connect(context.destination);tone.start(start);tone.stop(start+.17);
+  }
+ }catch{if(preview)toast('Nie udało się odtworzyć dźwięku.')}
+}
+async function importTimerSound(file){
+ if(!file)return;
+ if(file.size>500*1024)return toast('Wybierz dźwięk do 500 kB.');
+ const context=await readyAudio();
+ if(!context)return toast('Dźwięk jest niedostępny w tej przeglądarce.');
+ try{
+  const data=await file.arrayBuffer();
+  const buffer=await context.decodeAudioData(data.slice(0));
+  if(!buffer.duration||buffer.duration>20)return toast('Wybierz dźwięk do 20 sekund.');
+  const bytes=new Uint8Array(data);
+  let raw='';
+  for(let offset=0;offset<bytes.length;offset+=8192)raw+=String.fromCharCode(...bytes.subarray(offset,offset+8192));
+  const custom={name:txt(file.name).slice(0,100),base64:btoa(raw)};
+  if(!saveTimerSound({selected:'custom',custom}))return;
+  customAudio={base64:custom.base64,audio:Promise.resolve(buffer)};
+  render();toast('Dźwięk timera zapisany.');
+ }catch{toast('Nie udało się wczytać dźwięku. Wybierz poprawny plik audio.')}
+}
+
+let emom=null,timerMode='rest',emomSeconds=60;
+function pendingEmomSets(draft){
+ return draft.items.flatMap(item=>item.sets.flatMap((set,index)=>set.done?[]:[{item,set,index}]));
+}
+function timerSetup(mode=timerMode){
+ timerMode=mode;
+ const intervalChoices=Array.from({length:10},(_,i)=>(i+1)*60);
+ const tabs='<div class="row">'+btn('choose-rest','Przerwa',mode==='rest'?'primary mini':'mini')+
+  btn('choose-emom','EMOM',mode==='emom'?'primary mini':'mini')+'</div>';
+ if(mode==='rest'){
+  openModal('Timer',tabs+'<label>Czas w sekundach<input id="modalSeconds" type="number" min="1" max="86400" value="90" inputmode="numeric"></label>'+
+   btn('start-custom-timer','Uruchom przerwę','primary'));
+  return;
+ }
+ const count=db.draft?pendingEmomSets(db.draft).length:0;
+ openModal('Timer',tabs+'<label>Interwał EMOM<select id="modalEmom">'+intervalChoices.map(s=>opt(s,'Co '+(s/60)+' min',emomSeconds)).join('')+'</select></label>'+
+  '<small>Timer odhacza po jednej serii w kolejności treningu. Pozostałe serie: '+count+'. Po przejściu do innej karty timer zrobi pauzę.</small>'+
+  (count?btn('start-emom','Uruchom EMOM','primary'):'<p>Dodaj co najmniej jedną niewykonaną serię.</p>'));
+}
+function beginEmom(seconds,now=Date.now()){
+ if(!db.draft||!Number.isInteger(seconds)||seconds<60||seconds>600)return false;
+ const target=pendingEmomSets(db.draft)[0];
+ if(!target)return false;
+ emomSeconds=seconds;
+ emom={draft:db.draft,target,seconds,end:now+seconds*1000,paused:null,finished:false};
+ if(db.timer){db.timer=null;persist()}
+ return true;
+}
+function emomLeft(now=Date.now()){
+ return emom?.finished?0:Math.max(0,Math.ceil((emom.paused??(emom.end-now))/1000));
+}
+function syncSeriesCheckboxes(){
+ const draft=db.draft;
+ if(!draft)return;
+ const count=totalSets(draft.items), done=count-pendingEmomSets(draft).length;
+ if($('progress-count'))$('progress-count').textContent=done+' / '+count+' wykonanych serii';
+ for(const check of $('main').querySelectorAll?.('input[data-context="draft"][data-field="done"]')||[]){
+  const set=contextItem(check)?.sets[Number(check.dataset.set)];
+  if(set){check.checked=set.done;check.closest('.set')?.classList.toggle('done',set.done)}
+ }
+}
+function advanceEmom(now=Date.now()){
+ if(!emom||emom.finished||emom.paused!==null||now<emom.end)return false;
+ const {draft,target}=emom;
+ if(draft!==db.draft){emom=null;return false}
+ if(draft.items.includes(target.item)&&target.item.sets.includes(target.set)&&!target.set.done){
+  target.set.done=true;
+  persist();
+ }
+ const next=pendingEmomSets(draft)[0];
+ if(next){
+  emom.target=next;
+  emom.end=now+emom.seconds*1000;
+ }else emom.finished=true;
+ syncSeriesCheckboxes();
+ playTimerSound();
+ if(emom.finished)toast('EMOM zakończony. Wszystkie serie są odhaczone.');
+ return true;
+}
+function toggleEmom(now=Date.now()){
+ if(!emom||emom.finished)return;
+ if(emom.paused!==null){emom.end=now+emom.paused;emom.paused=null;prepareTimerSound()}
+ else emom.paused=Math.max(0,emom.end-now);
+ updateTimer();
+}
+document.addEventListener('visibilitychange',()=>{
+ if(document.hidden&&emom&&!emom.finished&&emom.paused===null){
+  emom.paused=Math.max(1,emom.end-Date.now());
+ }
+});
+
+$('soundFile').addEventListener('change',event=>{
+ const file=event.target.files?.[0];
+ event.target.value='';
+ importTimerSound(file);
+});
+document.addEventListener('change',event=>{
+ if(event.target.id==='timerSound'&&!saveTimerSound({...timerSound,selected:event.target.value})){
+  event.target.value=timerSound.selected;
+ }
+});
 render();followPlan();setInterval(updateTimer,250);
 if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('./sw.js').catch(e=>console.warn('Tryb offline niedostępny',e));
 </script>
