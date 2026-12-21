@@ -18,11 +18,29 @@
 .status{max-width:38%;overflow-wrap:anywhere}.top.shell{padding-inline:16px}
 nav button{padding:9px 7px}.panel,.record,.stack{overflow-wrap:anywhere;min-width:0}.record>button{justify-self:start}
 @media(max-width:700px){nav button{font-size:clamp(10px,3.2vw,13px);padding:5px 1px}nav{gap:2px}.brand strong{font-size:13px}.brand small{letter-spacing:.5px}.status{max-width:30%}html{scroll-padding-top:155px}}
+
+.guest-info{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin:0 0 18px;padding:14px 16px;background:#202218;border:1px solid #494b32;border-radius:16px}
+.guest-info p{flex:1 1 400px;margin:0;color:#f6f4e3;font-size:14px;line-height:1.55}
+.guest-info .row{gap:8px;flex-wrap:wrap}
+@media(max-width:600px){.guest-info{padding:12px;gap:10px}.guest-info .row{width:100%}.guest-info button{min-height:42px;flex:1 1 auto}}
+
+.mobile-menu{display:none}
+.exercise a[data-video-link],.record a[data-video-link]{color:var(--lime)}
+@media(max-width:700px){
+ .mobile-menu{display:flex;align-items:center;gap:12px;padding:6px 0}
+ .mobile-menu button{display:inline-flex;align-items:center;gap:10px;min-height:44px;background:transparent;border:1px solid var(--border)}
+ .menu-icon{display:inline-grid;gap:4px;width:18px}
+ .menu-icon span{height:2px;background:currentColor;border-radius:2px}
+ .navwrap nav{display:none;max-height:58dvh;overflow:auto;gap:4px;padding-top:0}
+ .navwrap.open nav{display:flex;flex-direction:column;align-items:stretch}
+ .navwrap nav button{text-align:left;padding:9px 12px;font-size:14px;min-height:44px}
+ html{scroll-padding-top:72px}
+}
 </style>
 </head>
 <body>
 <header class="shell top"><div class="brand"><div class="mark" aria-hidden="true">G</div><div><strong>GLOWACS <span style="color:var(--lime)">TRAINING</span></strong><small id="brandAlias" style="overflow-wrap:anywhere;max-width:38vw">Calisthenics logbook</small></div></div><div class="status" id="status"><b>●</b> Tryb gościa</div></header>
-<div class="navwrap"><div class="shell"><nav aria-label="Nawigacja" id="nav"></nav></div></div>
+<div class="navwrap"><div class="shell"><div class="mobile-menu" id="mobileMenu"><button type="button" id="menuToggle" data-a="toggle-menu" aria-expanded="false" aria-controls="nav"><span class="menu-icon" aria-hidden="true"><span></span><span></span><span></span></span> Menu</button><small id="menuPage" aria-hidden="true"></small></div><nav aria-label="Nawigacja" id="nav"></nav></div></div>
 <main class="shell" id="main"></main>
 <div class="timer" id="timer" role="region" aria-label="Timer przerwy"><div class="grow"><small id="timerLabel">Przerwa</small><strong id="timerValue">00:00</strong></div><button data-a="timer-add" class="mini">+15 s</button><button data-a="timer-toggle" class="mini" id="timerToggle">Pauza</button><button data-a="timer-stop" class="mini">Zakończ</button></div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
@@ -45,7 +63,19 @@ const defaultSet=mode=>({reps:mode==='hold'?0:8,seconds:mode==='hold'?10:0,weigh
 const arr=x=>Array.isArray(x)?x:[];
 const idOf=x=>typeof x==='string'&&x.length>0&&x.length<=200?x:uid();
 function cleanSet(s={},mode='reps'){return {reps:num(s.reps,mode==='hold'?0:8),seconds:num(s.seconds,mode==='hold'?10:0),weight:optnum(s.weight),rest:num(s.rest,90),superset:txt(s.superset).slice(0,12),rir:optnum(s.rir),rpe:optnum(s.rpe),tempo:txt(s.tempo).slice(0,40),done:!!s.done}}
-function cleanItem(i={},exercises=[]){let e=exercises.find(e=>e.id===i.exerciseId),mode=i.mode==='hold'||(!i.mode&&e?.mode==='hold')?'hold':'reps';return {id:idOf(i.id),exerciseId:txt(i.exerciseId||e?.id),name:txt(e?.name||i.name||'Ćwiczenie'),mode,desc:txt(i.desc),progression:txt(i.progression),sets:arr(i.sets).map(s=>cleanSet(s||{},mode))}}
+function videoUrl(value){
+ const raw=String(value??'').trim();
+ if(!raw||raw.length>2048)return '';
+ try{
+  const url=new URL(raw);
+  return url.protocol==='https:'&&!url.username&&!url.password?url.href:'';
+ }catch{return ''}
+}
+function videoLink(value){
+ const url=videoUrl(value);
+ return url?'<a class="btn mini" data-video-link href="'+esc(url)+'" target="_blank" rel="noopener noreferrer">Otwórz film ↗</a>':'';
+}
+function cleanItem(i={},exercises=[]){let e=exercises.find(e=>e.id===i.exerciseId),mode=i.mode==='hold'||(!i.mode&&e?.mode==='hold')?'hold':'reps';return {id:idOf(i.id),exerciseId:txt(i.exerciseId||e?.id),name:txt(e?.name||i.name||'Ćwiczenie'),mode,desc:txt(i.desc),progression:txt(i.progression),video:videoUrl(i.video),sets:arr(i.sets).map(s=>cleanSet(s||{},mode))}}
 function normalize(raw){
  if(!raw||!Array.isArray(raw.plans)||!Array.isArray(raw.exercises)||!Array.isArray(raw.history))throw Error('Plik nie zawiera prawidłowych danych Glowacs.');
  const exercises=raw.exercises.map(x=>({id:idOf(x.id),name:txt(x.name).trim()||'Ćwiczenie',desc:txt(x.desc),mode:x.mode==='hold'?'hold':'reps'}));
@@ -69,6 +99,21 @@ const planBy=id=>db.plans.find(p=>p.id===id);
 const exBy=id=>combined().find(e=>e.id===id);
 const sortedHistory=()=>db.history.slice().sort((a,b)=>b.date.localeCompare(a.date)||db.history.indexOf(b)-db.history.indexOf(a));
 const totalSets=items=>items.reduce((n,i)=>n+i.sets.length,0);
+function repeatFreeWorkout(workout){
+ if(!workout||workout.planId)return;
+ const start=()=>{
+  db.draft={
+   id:uid(),planId:'',name:workout.name,date:today(),editingId:'',scheduleId:'',
+   items:cp(workout.items).map(item=>({...item,id:uid(),sets:item.sets.map(set=>({...set,done:false}))}))
+  };
+  db.timer=null;
+  persist();
+  go('session');
+ };
+ if(db.draft&&(db.draft.items.length||db.draft.name||db.draft.editingId)){
+  confirmBox('Zastąpić bieżący trening?','Niezapisany trening zostanie zastąpiony kopią. Zapisana historia pozostanie.',start);
+ }else start();
+}
 function startDraft(planId='',date=today(),history=null,scheduleId=''){
  const p=planBy(planId);db.draft=history?{id:uid(),planId:history.planId,name:history.name,date:history.date,items:cp(history.items),editingId:history.id,scheduleId:''}:{id:uid(),planId:p?.id||'',name:p?.name||'',date,items:p?cp(p.items).map(i=>({...i,id:uid(),sets:i.sets.map(s=>({...s,done:false}))})):[],editingId:'',scheduleId};
  db.timer=null;persist();go('session');
@@ -77,15 +122,42 @@ function begin(planId='',date=today(),history=null,scheduleId=''){
  if(db.draft&&(db.draft.items.length||db.draft.name||db.draft.editingId)){confirmBox('Zastąpić bieżący trening?','Niezapisany trening zostanie usunięty. Zapisane plany i historia pozostaną.',()=>startDraft(planId,date,history,scheduleId));return}
  startDraft(planId,date,history,scheduleId)
 }
-function go(t){if(t==='account'&&account&&resumePlan){sharedFocus=resumePlan;resumePlan='';t='discover'}if(t!=='discover'&&!resumePlan&&sharedFocus)clearSharedLink();if(tab==='team'&&t!=='team')team=[];if(tab==='roles'&&t!=='roles')roles=[];tab=t;render();window.scrollTo({top:0,behavior:'instant'})}
+function go(t){closeMenu();if(t==='account'&&account&&resumePlan){sharedFocus=resumePlan;resumePlan='';t='discover'}if(t!=='discover'&&!resumePlan&&sharedFocus)clearSharedLink();if(tab==='team'&&t!=='team')team=[];if(tab==='roles'&&t!=='roles')roles=[];tab=t;render();window.scrollTo({top:0,behavior:'instant'})}
+const guestNoticeKey='glowacs_guest_notice_hidden';
+let guestHidden=false;
+try{guestHidden=sessionStorage.getItem(guestNoticeKey)==='1'}catch{}
+function guestNotice(){
+ if(account||guestHidden||tab==='account')return '';
+ return '<aside class="guest-info" aria-label="Zapisywanie w trybie gościa"><p>⚠️ Twoje treningi są zapisywane wyłącznie w tej przeglądarce. Załóż darmowe konto, aby synchronizować dane między urządzeniami i zabezpieczyć swoje postępy.</p><div class="row">'+btn('guest-signup','Załóż konto','primary mini')+btn('guest-hide','Kontynuuj jako gość','mini')+'</div></aside>';
+}
+function hideGuestNotice(){
+ guestHidden=true;
+ try{sessionStorage.setItem(guestNoticeKey,'1')}catch{}
+}
+function closeMenu(){
+ $('menuToggle').setAttribute('aria-expanded','false');
+ $('nav').closest('.navwrap')?.classList.remove('open');
+}
+function toggleMenu(){
+ const expanded=$('menuToggle').getAttribute('aria-expanded')==='true';
+ $('menuToggle').setAttribute('aria-expanded',String(!expanded));
+ $('nav').closest('.navwrap')?.classList.toggle('open',!expanded);
+}
+document.addEventListener('keydown',e=>{
+ if(e.key==='Escape'&&$('menuToggle').getAttribute('aria-expanded')==='true'){
+  closeMenu();
+  $('menuToggle').focus();
+ }
+});
 function render(){
  $('brandAlias').textContent=account?displayAlias(account.name):'Calisthenics logbook';
  const nav=[['session','Trening'],['plans','Plany'],['discover','Odkrywaj'],['library','Ćwiczenia'],['history','Historia'],['calendar','Kalendarz'],['stats','Progres'],['reports','Eksport'],['account','Konto']];
  if(account)nav.push(['team',isCoach()?'Trener':'Zespół']);
  if(account?.role==='admin')nav.push(['roles','Role']);
  if(tab==='roles'&&account?.role!=='admin'||tab==='team'&&!account)tab='account';
+ $('menuPage').textContent=nav.find(([id])=>id===tab)?.[1]||'';
  $('nav').innerHTML=nav.map(([id,n])=>'<button data-a="nav" data-id="'+id+'" '+(tab===id?'aria-current="page"':'')+'>'+n+'</button>').join('');
- $('main').innerHTML=({session:sessionPage,plans:plansPage,discover:sharedPage,library:libraryPage,history:historyPage,calendar:calendarPage,stats:statsPage,reports:reportPage,account:accountPage,team:teamPage,roles:rolePage})[tab]()+ '<div class="foot">Glowacs Training 3.0 · '+(account?'Konto online':'Tryb gościa')+'</div>';
+ $('main').innerHTML=guestNotice()+({session:sessionPage,plans:plansPage,discover:sharedPage,library:libraryPage,history:historyPage,calendar:calendarPage,stats:statsPage,reports:reportPage,account:accountPage,team:teamPage,roles:rolePage})[tab]()+ '<div class="foot">Glowacs Training 3.0 · '+(account?'Konto online':'Tryb gościa')+'</div>';
  updateTimer();
 }
 function prevFor(i){for(const h of sortedHistory()){if(h.id===db.draft?.editingId)continue;const match=h.items.find(x=>(i.exerciseId&&x.exerciseId===i.exerciseId)||x.name.toLowerCase()===i.name.toLowerCase());if(match&&match.sets.length)return datePL(h.date)+' · '+match.sets.map(s=>match.mode==='hold'?s.seconds+' s':s.reps+' powt.').join(' / ')}return ''}
@@ -93,7 +165,7 @@ function field(label,key,v,at,type='text',extra=''){return '<label>'+label+'<inp
 function exerciseCard(i,context){
  const a=attrs(context,i.id), active=context==='draft', prev=active?prevFor(i):'';
  return '<article class="exercise"><div class="row spread"><div class="grow"><div class="exname">'+esc(i.name)+'</div>'+(prev?'<small>Ostatnio · '+esc(prev)+'</small>':'')+'</div>'+btn('delete-item','Usuń','mini danger',a)+'</div>'+
- '<div class="fields"><label>Typ ćwiczenia<select '+a+' data-field="mode">'+opt('reps','Powtórzenia',i.mode)+opt('hold','Izometria (sekundy)',i.mode)+'</select></label>'+field('Progresja / wariant','progression',i.progression,a,'text','placeholder="np. advanced tuck"')+'<label class="full">Notatki<textarea '+a+' data-field="desc" placeholder="Technika, wskazówki, uwagi">'+esc(i.desc)+'</textarea></label></div>'+
+ '<div class="fields"><label>Typ ćwiczenia<select '+a+' data-field="mode">'+opt('reps','Powtórzenia',i.mode)+opt('hold','Izometria (sekundy)',i.mode)+'</select></label>'+field('Progresja / wariant','progression',i.progression,a,'text','placeholder="np. advanced tuck"')+'<label class="full">Notatki<textarea '+a+' data-field="desc" placeholder="Technika, wskazówki, uwagi">'+esc(i.desc)+'</textarea></label><div class="full">'+field('Link do filmu (opcjonalnie)','video',i.video,a,'url','maxlength="2048" placeholder="https://…"')+'<div class="row" data-video-preview>'+videoLink(i.video)+'</div></div></div>'+
  i.sets.map((s,k)=>setRow(i,s,k,context)).join('')+
  '<div class="row">'+btn('add-set','+ Dodaj serię','',a)+'</div></article>'
 }
@@ -134,7 +206,7 @@ function libraryPage(){reloadCatalog();
 function libraryItems(q){return combined().filter(e=>e.name.toLowerCase().includes(q.toLowerCase())).map(e=>'<div class="record"><div class="row spread"><div class="grow"><h3>'+esc(e.name)+'</h3><small>'+(catalog.includes(e)?'Publiczne · ':'Prywatne · ')+ (e.mode==='hold'?'Izometria':'Powtórzenia')+'</small></div>'+catalogControls(e)+'</div>'+(e.desc?'<p class="muted">'+esc(e.desc)+'</p>':'')+'</div>').join('')||empty('Brak ćwiczeń.')}
 function summarizeItem(i){return i.sets.map(s=>(i.mode==='hold'?s.seconds+' s':s.reps+' powt.')+(s.weight!==''?' · '+s.weight+' kg':'')+(s.superset?' · SS '+s.superset:'')).join(' / ')}
 function historyCard(h,mini=false){
- return '<div class="record"><div class="row spread"><div class="grow"><h3>'+esc(h.name)+'</h3><small>'+esc(datePL(h.date))+' · '+h.items.length+' ćwiczeń · '+totalSets(h.items)+' serii</small></div>'+btn('edit-history','Edytuj','mini','data-id="'+esc(h.id)+'"')+'</div><details '+(mini?'':'open')+'><summary class="muted">Ćwiczenia i wyniki</summary>'+h.items.map(i=>'<div class="record"><b>'+esc(i.name)+'</b><small>'+esc(summarizeItem(i))+'</small>'+(i.progression?'<small>'+esc(i.progression)+'</small>':'')+(i.desc?'<p class="muted">'+esc(i.desc)+'</p>':'')+'</div>').join('')+'</details><div class="row">'+btn('export-day','Eksport dnia','mini','data-date="'+esc(h.date)+'"')+btn('delete-history','Usuń','mini danger','data-id="'+esc(h.id)+'"')+'</div></div>'
+ return '<div class="record"><div class="row spread"><div class="grow"><h3>'+esc(h.name)+'</h3><small>'+esc(datePL(h.date))+' · '+h.items.length+' ćwiczeń · '+totalSets(h.items)+' serii</small></div>'+'<div class="row">'+(!h.planId?btn('repeat-history','Powtórz trening','mini primary','data-id="'+esc(h.id)+'"'):'')+btn('edit-history','Edytuj','mini','data-id="'+esc(h.id)+'"')+'</div></div><details '+(mini?'':'open')+'><summary class="muted">Ćwiczenia i wyniki</summary>'+h.items.map(i=>'<div class="record"><b>'+esc(i.name)+'</b><small>'+esc(summarizeItem(i))+'</small>'+(i.progression?'<small>'+esc(i.progression)+'</small>':'')+(i.desc?'<p class="muted">'+esc(i.desc)+'</p>':'')+videoLink(i.video)+'</div>').join('')+'</details><div class="row">'+btn('export-day','Eksport dnia','mini','data-date="'+esc(h.date)+'"')+btn('delete-history','Usuń','mini danger','data-id="'+esc(h.id)+'"')+'</div></div>'
 }
 function historyPage(){return heading('Historia treningów','Przeglądaj, poprawiaj i eksportuj zapisane wyniki.')+
  '<div class="grid trio">'+[['Treningi',db.history.length],['Serie',db.history.reduce((n,h)=>n+totalSets(h.items),0)],['Dni treningowe',new Set(db.history.map(h=>h.date)).size]].map(([l,v])=>'<div class="panel kpi"><span class="muted">'+l+'</span><div class="value">'+v+'</div></div>').join('')+'</div><div class="panel" style="margin-top:14px">'+(db.history.length?sortedHistory().map(h=>historyCard(h)).join(''):empty('Brak zapisanych treningów.'))+'</div>'}
@@ -184,10 +256,10 @@ function reportPreview(rows){return rows.length?'<div class="scrolltable"><table
 function openModal(title,content,state={}){
  if(!$('overlay').classList.contains('on'))focusBefore=document.activeElement;modalState=state;
  $('modal').innerHTML='<div class="row spread"><h2 id="modalTitle">'+esc(title)+'</h2>'+btn('close-modal','Zamknij','mini')+'</div>'+content;
- $('overlay').classList.add('on');$('overlay').setAttribute('aria-hidden','false');document.body.style.overflow='hidden';$('main').inert=true;$('nav').inert=true;
+ $('overlay').classList.add('on');$('overlay').setAttribute('aria-hidden','false');document.body.style.overflow='hidden';$('main').inert=true;$('nav').inert=true;$('mobileMenu').inert=true;
  const focus=$('modal').querySelector('input:not([type=hidden]),select,textarea,button');if(focus)focus.focus()
 }
-function closeModal(){ $('overlay').classList.remove('on');$('overlay').setAttribute('aria-hidden','true');$('main').inert=false;$('nav').inert=false;document.body.style.overflow='';if(focusBefore?.isConnected)focusBefore.focus();modalState={} }
+function closeModal(){ $('overlay').classList.remove('on');$('overlay').setAttribute('aria-hidden','true');$('main').inert=false;$('nav').inert=false;$('mobileMenu').inert=false;document.body.style.overflow='';if(focusBefore?.isConnected)focusBefore.focus();modalState={} }
 function confirmBox(title,description,fn){openModal(title,'<p class="muted">'+esc(description)+'</p><div class="row">'+btn('confirm','Potwierdź','primary')+btn('close-modal','Anuluj')+'</div>',{confirm:fn})}
 function promptName(title,value,fn){
  openModal(title,'<label>Nazwa<input id="modalName" maxlength="160" value="'+esc(value)+'" placeholder="np. Pull / Push"></label>'+btn('confirm-name','Zapisz','primary'),{saveName:fn})
@@ -262,6 +334,16 @@ function handleField(el){
  if(context==='plan-head'){let p=planBy(el.dataset.id);if(p){p.name=value;persist()}return}
  if(context==='report'){report[field]=value;const r=reportRows();$('report-count').textContent=r.length+' wierszy · jedna seria w każdym wierszu';$('report-preview').innerHTML=reportPreview(r);return}
  const i=contextItem(el);if(!i)return;
+ if(field==='video'){
+  const url=videoUrl(value);
+  el.setCustomValidity(String(value).trim()&&!url?'Wpisz pełny adres HTTPS.':'');
+  if(el.validationMessage)return;
+  i.video=url;
+  const preview=el.closest('.full')?.querySelector('[data-video-preview]');
+  if(preview)preview.innerHTML=videoLink(url);
+  persist();
+  return;
+ }
  if(set!==undefined){const s=i.sets[Number(set)];if(!s)return;
  if(field==='done'){s.done=value;persist();if(value)autoRest(i,Number(set));const done=db.draft.items.reduce((n,x)=>n+x.sets.filter(s=>s.done).length,0);if($('progress-count'))$('progress-count').textContent=done+' / '+totalSets(db.draft.items)+' wykonanych serii';el.closest('.set')?.classList.toggle('done',value);return}
  s[field]=['reps','rest','seconds'].includes(field)?num(value):['rir','rpe','weight'].includes(field)?optnum(value):value;persist();return
@@ -315,7 +397,10 @@ document.addEventListener('click',async e=>{
  const a=b.dataset.a,id=b.dataset.id,c=b.dataset.context,date=b.dataset.date;
  try{
  switch(a){
- case 'nav':if(id==='team')await guarded(getTeam);else if(id==='roles')await guarded(showRoles);else go(id);break;
+ case 'toggle-menu':toggleMenu();break;
+ case 'guest-hide':hideGuestNotice();b.closest('.guest-info')?.remove();break;
+ case 'guest-signup':go('account');$('email')?.focus();break;
+ case 'nav':closeMenu();if(id==='team')await guarded(getTeam);else if(id==='roles')await guarded(showRoles);else go(id);break;
  case 'start-free':begin();break;
  case 'start-add':startDraft();openPicker('draft');break;
  case 'start-plan':begin(id);break;
@@ -347,6 +432,7 @@ document.addEventListener('click',async e=>{
  case 'delete-item':{const target=c==='draft'?db.draft:planBy(c);if(target){target.items=target.items.filter(i=>i.id!==b.dataset.item);persist();render()}break}
  case 'save-session':saveCompleted();break;
  case 'discard-session':confirmBox('Porzucić bieżącą sesję?','Niezapisane zmiany zostaną usunięte.',()=>{db.draft=null;db.timer=null;persist();render()});break;
+ case 'repeat-history':repeatFreeWorkout(db.history.find(h=>h.id===id));break;
  case 'edit-history':{const h=db.history.find(h=>h.id===id);if(h)begin(h.planId,h.date,h);break}
  case 'delete-history':confirmBox('Usunąć zapis treningu?','Ten wpis zniknie z historii i statystyk.',()=>{db.history=db.history.filter(h=>h.id!==id);persist();render()});break;
  case 'select-day':calDay=date;calMonth=date.slice(0,7);render();break;
