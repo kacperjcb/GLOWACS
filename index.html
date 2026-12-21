@@ -199,11 +199,31 @@ function plansPage(){
  (db.plans.length?'<div class="stack">'+db.plans.map(p=>'<div class="panel stack"><div class="row spread"><div class="grow"><h2>'+esc(p.name)+'</h2><small>'+p.items.length+' ćwiczeń · '+totalSets(p.items)+' serii</small></div>'+btn('start-plan','Rozpocznij','primary','data-id="'+esc(p.id)+'"')+'</div><div class="row">'+btn('toggle-plan',planOpen===p.id?'Zwiń':'Edytuj','mini','data-id="'+esc(p.id)+'"')+btn('schedule-plan','Zaplanuj','mini','data-id="'+esc(p.id)+'"')+btn('clone-plan','Kopiuj','mini','data-id="'+esc(p.id)+'"')+(account?socialBtn('share','Udostępnij',p.id):'')+btn('delete-plan','Usuń','mini danger','data-id="'+esc(p.id)+'"')+'</div>'+
  (planOpen===p.id?field('Nazwa planu','name',p.name,'data-context="plan-head" data-id="'+esc(p.id)+'"')+p.items.map(i=>exerciseCard(i,p.id)).join('')+'<div class="row spread">'+btn('pick','+ Dodaj ćwiczenie','','data-context="'+esc(p.id)+'"')+btn('save-plan','Zapisz plan','primary','data-id="'+esc(p.id)+'"')+'</div><small role="status" id="planSaved">Zmiany zapisują się automatycznie.</small>':'<small>'+esc(p.items.map(i=>i.name).join(' · ')||'Brak ćwiczeń')+'</small>')+'</div>').join('')+'</div>':empty('Utwórz swój pierwszy plan treningowy.'))
 }
+let exerciseCategory='',exerciseLevel='',librarySearch='';
+function filterChoices(){
+ const categories=[...new Set(exerciseProgressions.map(e=>e.group))].sort((a,b)=>a.localeCompare(b,'pl'));
+ const levels=[...new Set(exerciseProgressions.filter(e=>!exerciseCategory||e.group===exerciseCategory).flatMap(e=>e.levels))].sort((a,b)=>a-b);
+ return '<div class="fields"><label>Kategoria<select id="exerciseCategory">'+opt('','Wszystkie kategorie',exerciseCategory)+categories.map(c=>opt(c,c,exerciseCategory)).join('')+'</select></label>'+
+ '<label>Poziom<select id="exerciseLevel">'+opt('','Wszystkie poziomy',exerciseLevel)+levels.map(n=>opt(n,'Poziom '+n,exerciseLevel)).join('')+'</select></label></div>';
+}
+function applyLibraryFilters(){
+ if(!$('libraryItems'))return;
+ const query=$('librarySearch').value;
+ const matches=libraryMatches(query);
+ $('exerciseCount').textContent=matches.length+' wyników';
+ $('libraryItems').innerHTML=libraryItems(query,matches);
+}
+function libraryMatches(query){
+ const matches=matchExercises(query);
+ if(!exerciseCategory&&!exerciseLevel)return matches;
+ return matches.filter(e=>e.builtin&&(!exerciseCategory||e.group===exerciseCategory)&&(!exerciseLevel||e.levels.includes(Number(exerciseLevel))))
+  .sort((a,b)=>a.levels[0]-b.levels[0]||a.name.localeCompare(b.name,'pl'));
+}
 function libraryPage(){libraryLimit=40;reloadCatalog();
  return heading('Biblioteka ćwiczeń','Wspólna biblioteka Glowacs. Twoje wcześniejsze wpisy pozostają prywatne.',account?btn('new-exercise','+ Nowe ćwiczenie','primary'):btn('catalog-login','Zaloguj się, aby dodać','primary'))+
- '<div class="panel stack"><div class="row spread"><small id="catalogNotice">'+esc(catalogNotice)+'</small>'+btn("reload-global","Odśwież","mini")+'</div><label>Szukaj<input id="librarySearch" type="search" placeholder="np. muscle-up"></label><div id="libraryItems">'+libraryItems('')+'</div></div>'
+ '<div class="panel stack"><div class="row spread"><small id="catalogNotice">'+esc(catalogNotice)+'</small>'+btn("reload-global","Odśwież","mini")+'</div><label>Szukaj<input id="librarySearch" type="search" placeholder="np. muscle-up" value="'+esc(librarySearch)+'"></label><div id="exerciseFilters">'+filterChoices()+'</div><small id="exerciseCount" role="status">'+libraryMatches(librarySearch).length+' wyników</small><div id="libraryItems">'+libraryItems(librarySearch)+'</div></div>'
 }
-function libraryItems(q){const matches=matchExercises(q);return matches.slice(0,libraryLimit).map(e=>'<div class="record"><div class="row spread"><div class="grow"><h3>'+esc(e.name)+'</h3><small>'+exerciseLabel(e)+'</small></div>'+catalogControls(e)+'</div>'+(e.desc?'<p class="muted">'+esc(e.desc)+'</p>':'')+'</div>').join('')+(matches.length>libraryLimit?btn('library-more','Pokaż więcej ('+(matches.length-libraryLimit)+')','mini'):'')||empty('Brak ćwiczeń.')}
+function libraryItems(q,matches=libraryMatches(q)){return matches.slice(0,libraryLimit).map(e=>'<div class="record"><div class="row spread"><div class="grow"><h3>'+esc(e.name)+'</h3><small>'+exerciseLabel(e)+'</small></div>'+catalogControls(e)+'</div>'+(e.desc?'<p class="muted">'+esc(e.desc)+'</p>':'')+'</div>').join('')+(matches.length>libraryLimit?btn('library-more','Pokaż więcej ('+(matches.length-libraryLimit)+')','mini'):'')||empty('Brak ćwiczeń.')}
 function summarizeItem(i){return i.sets.map(s=>(i.mode==='hold'?s.seconds+' s':s.reps+' powt.')+(s.weight!==''?' · '+s.weight+' kg':'')+(s.superset?' · SS '+s.superset:'')).join(' / ')}
 function historyCard(h,mini=false){
  return '<div class="record"><div class="row spread"><div class="grow"><h3>'+esc(h.name)+'</h3><small>'+esc(datePL(h.date))+' · '+h.items.length+' ćwiczeń · '+totalSets(h.items)+' serii</small></div>'+'<div class="row">'+(!h.planId?btn('repeat-history','Powtórz trening','mini primary','data-id="'+esc(h.id)+'"'):'')+(h.items.length?btn('history-to-plan','Zapisz jako plan','mini','data-id="'+esc(h.id)+'"'):'')+btn('edit-history','Edytuj','mini','data-id="'+esc(h.id)+'"')+'</div></div><details '+(mini?'':'open')+'><summary class="muted">Ćwiczenia i wyniki</summary>'+h.items.map(i=>'<div class="record"><b>'+esc(i.name)+'</b><small>'+esc(summarizeItem(i))+'</small>'+(i.progression?'<small>'+esc(i.progression)+'</small>':'')+(i.desc?'<p class="muted">'+esc(i.desc)+'</p>':'')+videoLink(i.video)+'</div>').join('')+'</details><div class="row">'+btn('export-day','Eksport dnia','mini','data-date="'+esc(h.date)+'"')+btn('delete-history','Usuń','mini danger','data-id="'+esc(h.id)+'"')+'</div></div>'
@@ -390,8 +410,15 @@ async function exportReport(format){
  else if(format==='xlsx'){download(xlsx(rows),name+'.xlsx');toast('Raport Excel gotowy')}
  else{const copied=await copyText(toTSV(rows));openModal('Google Sheets',(copied?'<p>Dane skopiowane. Otwórz nowy arkusz, wybierz komórkę A1 i wklej dane.</p>':'<p>Nie udało się skopiować danych. Pobierz CSV i zaimportuj go do Google Sheets.</p>')+'<a class="btn primary" href="https://sheets.google.com/create" target="_blank" rel="noopener noreferrer">Otwórz Google Sheets ↗</a>'+btn('csv','Pobierz CSV'))}
 }
-document.addEventListener('input',e=>{const el=e.target;if(el.id==='pickerSearch'){pickerLimit=30;pickerList(el.value)}else if(el.id==='librarySearch'){libraryLimit=40;$('libraryItems').innerHTML=libraryItems(el.value)}else if(el.matches('input:not([type=checkbox]),textarea')&&el.dataset.field)handleField(el)});
-document.addEventListener('change',e=>{const el=e.target;if(el.dataset.stats){stats[el.dataset.stats]=el.value;if(el.dataset.stats==='exercise')stats.mode=preferredMetric(el.value);render()}else if(el.dataset.report){report[el.dataset.report]=el.value;render()}else if(el.dataset.field&&(el.tagName==='SELECT'||el.type==='checkbox'||el.type==='date'))handleField(el)});
+document.addEventListener('input',e=>{const el=e.target;if(el.id==='pickerSearch'){pickerLimit=30;pickerList(el.value)}else if(el.id==='librarySearch'){libraryLimit=40;librarySearch=el.value;applyLibraryFilters()}else if(el.matches('input:not([type=checkbox]),textarea')&&el.dataset.field)handleField(el)});
+document.addEventListener('change',e=>{
+ const el=e.target;
+ if(el.id==='exerciseCategory'){
+  exerciseCategory=el.value;exerciseLevel='';libraryLimit=40;
+  $('exerciseFilters').innerHTML=filterChoices();$('exerciseCategory').focus();applyLibraryFilters();return;
+ }
+ if(el.id==='exerciseLevel'){exerciseLevel=el.value;libraryLimit=40;applyLibraryFilters();return;}
+ if(el.dataset.stats){stats[el.dataset.stats]=el.value;if(el.dataset.stats==='exercise')stats.mode=preferredMetric(el.value);render()}else if(el.dataset.report){report[el.dataset.report]=el.value;render()}else if(el.dataset.field&&(el.tagName==='SELECT'||el.type==='checkbox'||el.type==='date'))handleField(el)});
 document.addEventListener('click',async e=>{
  const b=e.target.closest('[data-a]');if(!b)return;
  const a=b.dataset.a,id=b.dataset.id,c=b.dataset.context,date=b.dataset.date;
@@ -416,7 +443,7 @@ document.addEventListener('click',async e=>{
  case 'choose-exercise':{const ex=exBy(id);if(ex)addToContext(ex,modalState.context);break}
  case 'new-pick':publicForm($('pickerSearch').value.trim(),modalState.context);break;
  case 'new-exercise':publicForm();break;
- case 'library-more':libraryLimit+=40;$('libraryItems').innerHTML=libraryItems($('librarySearch').value);break;
+ case 'library-more':libraryLimit+=40;applyLibraryFilters();break;
  case 'picker-more':pickerLimit+=30;pickerList($('pickerSearch').value);break;
  case 'catalog-login':go('account');break;
  case 'reload-global':reloadCatalog();break;
@@ -502,7 +529,7 @@ function exerciseLabel(e){
 }
 let libraryLimit=40,pickerLimit=30;
 function refreshLists(){
- if($('libraryItems')) $('libraryItems').innerHTML=libraryItems($('librarySearch').value);
+ if($('libraryItems'))applyLibraryFilters();
  if($('pickerList')&&$('pickerSearch')) pickerList($('pickerSearch').value);
  if($('catalogNotice')) $('catalogNotice').textContent=catalogNotice;
 }
@@ -567,6 +594,7 @@ function removeGlobal(id){
 setInterval(()=>{if(!document.hidden&&(tab==='library'||$('pickerList')))reloadCatalog()},30000);
 window.addEventListener('online',reloadCatalog);
 
+const starterPlanIds=new Set(["fab20924-1ec7-45d8-b809-f74cf0d3950e","a3d9075b-0036-46ab-99d0-ee418a533cb4","0cacc8c0-1691-41cb-88fa-ed99ca89b186","0b4d92e1-fa50-4f46-b087-1b4c80e51e71","a6a96b91-ba49-4bd2-ba6f-fcd61a5b9665","000073ab-4ae3-4735-92fc-8125bd3b9635","3640cb27-b70c-4e74-b79a-bda9db5dbe45","992ff2bf-640d-49fa-b9ec-953c919a7b71","1c24f9f8-8925-46c5-9f33-38d8346726ef","59ff3eff-66aa-44bb-bf83-b5bfa7cd4bcb"]);
 let feedMode='top',feedRows=[],feedVersion=0,feedQuery='',sharedFocus='',resumePlan='';
 const planLink=id=>location.origin+location.pathname+'#plan='+id;
 const socialBtn=(action,text,id='',css='mini')=>'<button type="button" class="'+css+'" data-social="'+action+'" data-key="'+esc(id)+'">'+text+'</button>';
@@ -583,7 +611,7 @@ function sharedPage(){
  loadFeed();
  const filter=(id,label)=>socialBtn('filter',label,id,feedMode===id&&!sharedFocus?'mini primary':'mini');
  return heading('Plany społeczności','Ranking według polubień, następnie liczby pobrań.',socialBtn('plans','Moje plany'))+
- '<div class="panel stack"><div class="row">'+filter('top','Ranking')+filter('new','Najnowsze')+(account?filter('mine','Udostępnione przeze mnie'):'')+socialBtn('refresh','Odśwież')+'</div>'+
+ '<div class="panel stack"><div class="row">'+filter('top','Ranking')+filter('new','Najnowsze')+filter('templates','Plany startowe')+filter('cycle','Cykl 10 dni')+(account?filter('mine','Udostępnione przeze mnie'):'')+socialBtn('refresh','Odśwież')+'</div>'+
  (sharedFocus?'<small>Plan otwarty z linku</small>':'<label>Szukaj planu lub autora<input type="search" id="socialSearch" value="'+esc(feedQuery)+'" placeholder="np. Push"></label>')+'</div><div class="stack" id="socialList" aria-live="polite">Pobieranie planów…</div>';
 }
 async function loadFeed(){
@@ -592,7 +620,7 @@ async function loadFeed(){
  try{
   const rows=await planService(sharedFocus?'get':feedMode==='mine'?'mine':'list',sharedFocus?{id:sharedFocus}:{});
   if(version!==feedVersion||tab!=='discover')return;
-  feedRows=rows.map(p=>({...p,author:displayAlias(p.author)}));
+  feedRows=rows.filter(p=>sharedFocus||(feedMode==='templates'?starterPlanIds.has(p.id):feedMode==='cycle'?p.title.startsWith('Cykl 10 dni · '):true)).map(p=>({...p,author:displayAlias(p.author)}));
   if(feedMode==='top')feedRows.sort((a,b)=>b.likes-a.likes||b.copies-a.copies);
   drawFeed();
  }catch(e){if(version===feedVersion&&$('socialList'))$('socialList').textContent='Nie udało się pobrać planów. Spróbuj odświeżyć listę.'}
@@ -607,13 +635,13 @@ function drawFeed(){
    socialBtn('view','Zobacz plan',p.id,'primary')+socialBtn('link','Kopiuj link',p.id)+
    (account&&!p.mine?socialBtn(p.liked?'unlike':'like',p.liked?'♥ Cofnij polubienie':'♡ Polub',p.id):'')+
    (p.mine||account?.role==='admin'?socialBtn('withdraw','Wycofaj',p.id,'mini danger'):'')+'</div></article>';
- }).join('')||empty(sharedFocus?'Ten plan jest niedostępny lub został wycofany.':query?'Brak wyników.':feedMode==='mine'?'Otwórz Moje plany i wybierz Udostępnij.':'Nie ma jeszcze publicznych planów. Udostępnij pierwszy w zakładce Plany.');
+ }).join('')||empty(sharedFocus?'Ten plan jest niedostępny lub został wycofany.':query?'Brak wyników.':feedMode==='templates'?'Plany startowe pojawią się po publikacji.':feedMode==='mine'?'Otwórz Moje plany i wybierz Udostępnij.':'Nie ma jeszcze publicznych planów. Udostępnij pierwszy w zakładce Plany.');
 }
 function shareSnapshot(p){
  return {title:p.name.trim(),items:p.items.map(i=>({name:i.name,mode:i.mode,sets:i.sets.map(s=>({...cleanSet(s,i.mode),done:false}))}))};
 }
 function previewItems(items){
- return items.map(x=>'<div class="record"><b>'+esc(x.name)+'</b><p>'+esc(summarizeItem(x)||'Bez serii')+'</p><small>'+esc(x.sets.map(s=>[s.rest+' s przerwy',s.rir!==''?'RIR '+s.rir:'',s.rpe!==''?'RPE '+s.rpe:'',s.tempo?'Tempo '+s.tempo:''].filter(Boolean).join(' · ')).join(' / '))+'</small></div>').join('');
+ return items.map(x=>'<div class="record"><b>'+esc(x.name)+'</b><p>'+esc(x.desc||summarizeItem(x)||'Bez serii')+'</p><small>'+esc(x.sets.map(s=>[s.rest?s.rest+' s przerwy':'',s.rir!==''?'RIR '+s.rir:'',s.rpe!==''?'RPE '+s.rpe:'',s.tempo?'Tempo '+s.tempo:''].filter(Boolean).join(' · ')).join(' / '))+'</small></div>').join('');
 }
 function shareDialog(id){
  if(!account)return toast('Zaloguj się, aby udostępnić własny plan.');
@@ -632,7 +660,7 @@ async function viewShared(id){
  if(!p)return toast('Plan został wycofany.');
  p.items=p.items.map(i=>cleanItem({...i,sets:arr(i.sets).filter(s=>s&&typeof s==='object')}));
  const action=!account?socialBtn('login','Zaloguj się, aby skopiować',id,'primary'):planBy('shared-'+id)?socialBtn('plans','Kopia jest już w moich planach'):socialBtn('copy','Skopiuj do moich planów',id,'primary');
- openModal(p.title,'<small>Autor: '+esc(displayAlias(p.author))+'</small>'+previewItems(p.items)+'<div class="row">'+action+socialBtn('link','Kopiuj link',id)+'</div>',{publication:p});
+ openModal(p.title,'<small>Autor: '+esc(displayAlias(p.author))+'</small>'+(p.title.startsWith('Cykl 10 dni · ')?'<p class="muted">Cykl zaawansowany. Odpoczynek w dniach 2, 4, 6, 8 i 10. Po dniu 10 wróć do dnia 1. Zakresy ze źródła są w opisach ćwiczeń. W kopii wpisano dolne granice zakresów i zera tam, gdzie wartości nie podano.</p>':'')+previewItems(p.items)+'<div class="row">'+action+socialBtn('link','Kopiuj link',id)+'</div>',{publication:p});
 }
 async function copyPlan(id){
  const p=modalState.publication;
@@ -641,7 +669,7 @@ async function copyPlan(id){
  const a=account;
  const plan={id:'shared-'+id,name:p.title,items:p.items.map(x=>{
   const match=combined().find(e=>e.name.toLowerCase()===x.name.toLowerCase()&&e.mode===x.mode);
-  return {...cleanItem(x),id:uid(),exerciseId:match?.id||uid(),desc:'',progression:'',sets:x.sets.map(s=>({...s,done:false}))};
+  return {...cleanItem(x),id:uid(),exerciseId:match?.id||uid(),desc:x.desc,progression:'',sets:x.sets.map(s=>({...s,done:false}))};
  })};
  db.plans.push(plan);persist();closeModal();planOpen=plan.id;go('plans');
  const saved=await sync();
