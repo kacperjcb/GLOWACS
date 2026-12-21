@@ -863,6 +863,7 @@ const sounds={
  beep:{label:'Krótki sygnał',notes:[880]},
  double:{label:'Podwójny sygnał',notes:[740,980]},
  chime:{label:'Dzwonek',notes:[523.25,659.25,783.99]},
+ levelup:{label:'Level Up',file:'./fg-levelup.wav'},
  silent:{label:'Wyciszony',notes:[]}
 };
 function loadTimerSound(){
@@ -873,7 +874,9 @@ function loadTimerSound(){
   return {selected,custom};
  }catch{return {selected:'beep',custom:null}}
 }
-let timerSound=loadTimerSound(),audioContext,customAudio=null;
+let timerSound=loadTimerSound(),audioContext,customAudio=null,playbackVersion=0;
+const bundledAudio=new Map(),playingSounds=new Set();
+const repeatCount=3,repeatGap=.24;
 function saveTimerSound(settings){
  try{localStorage.setItem(soundKey,JSON.stringify(settings));timerSound=settings;return true}
  catch{toast('Nie udało się zapisać ustawienia dźwięku.');return false}
@@ -885,7 +888,7 @@ function timerSoundSettings(){
   (timerSound.custom?opt('custom','Własny · '+esc(timerSound.custom.name),timerSound.selected):'')+
   '</select></label><div class="row">'+btn('sound-preview','Odsłuchaj','mini')+btn('sound-add','Wczytaj dźwięk','mini')+
   (timerSound.custom?btn('sound-remove','Usuń własny dźwięk','mini'):'')+
-  '</div><small>Własny plik do 500 kB i 20 s zapisuje się w tej przeglądarce.</small></section>';
+  '</div><small>Sygnał odtwarza się trzy razy. Własny plik do 500 kB i 20 s zapisuje się w tej przeglądarce.</small></section>';
 }
 async function readyAudio(){
  const Context=window.AudioContext||window.webkitAudioContext;
@@ -906,33 +909,81 @@ function decodeSavedSound(context,file){
  customAudio={base64:file.base64,audio};
  return audio;
 }
+function loadBundledSound(context,file){
+ if(!bundledAudio.has(file)){
+  const loading=fetch(file).then(response=>{
+   if(!response.ok)throw Error('sound_unavailable');
+   return response.arrayBuffer();
+  }).then(bytes=>context.decodeAudioData(bytes)).catch(error=>{
+   bundledAudio.delete(file);
+   throw error;
+  });
+  bundledAudio.set(file,loading);
+ }
+ return bundledAudio.get(file);
+}
+function getSoundBuffer(context,choice){
+ if(choice.selected==='custom'&&choice.custom)return decodeSavedSound(context,choice.custom);
+ const file=sounds[choice.selected]?.file;
+ return file?loadBundledSound(context,file):null;
+}
 async function prepareTimerSound(){
  if(timerSound.selected==='silent')return;
  const context=await readyAudio();
- if(context&&timerSound.selected==='custom'&&timerSound.custom){
-  try{await decodeSavedSound(context,timerSound.custom)}catch{}
+ if(context)try{await getSoundBuffer(context,timerSound)}catch{}
+}
+function stopTimerSounds(){
+ for(const source of playingSounds){
+  try{source.stop()}catch{}
+ }
+ playingSounds.clear();
+}
+function scheduleSound(source,start,stop){
+ playingSounds.add(source);
+ source.onended=()=>playingSounds.delete(source);
+ source.start(start);
+ if(stop!==undefined)source.stop(stop);
+}
+function playSample(context,buffer){
+ const start=context.currentTime+.015;
+ for(let repeat=0;repeat<repeatCount;repeat++){
+  const source=context.createBufferSource(),gain=context.createGain();
+  gain.gain.value=.65;source.buffer=buffer;source.connect(gain);gain.connect(context.destination);
+  scheduleSound(source,start+repeat*(buffer.duration+repeatGap));
+ }
+}
+function playTonePattern(context,style){
+ const notes=sounds[style]?.notes||sounds.beep.notes;
+ const noteSpacing=.17,patternSpacing=notes.length*noteSpacing+repeatGap;
+ const start=context.currentTime+.015;
+ for(let repeat=0;repeat<repeatCount;repeat++){
+  for(const [index,frequency] of notes.entries()){
+   const at=start+repeat*patternSpacing+index*noteSpacing;
+   const tone=context.createOscillator(),gain=context.createGain();
+   tone.type=style==='chime'?'sine':'triangle';tone.frequency.value=frequency;
+   gain.gain.setValueAtTime(.001,at);gain.gain.exponentialRampToValueAtTime(.13,at+.02);
+   gain.gain.exponentialRampToValueAtTime(.001,at+.16);
+   tone.connect(gain);gain.connect(context.destination);
+   scheduleSound(tone,at,at+noteSpacing);
+  }
  }
 }
 async function playTimerSound(preview=false){
- const choice=timerSound;
+ const choice=timerSound,version=++playbackVersion;
+ stopTimerSounds();
  if(choice.selected==='silent'){if(preview)toast('Timer jest wyciszony.');return}
  try{
   const context=await readyAudio();
   if(!context){if(preview)toast('Dźwięk jest niedostępny w tej przeglądarce.');return}
-  if(choice.selected==='custom'&&choice.custom){
-   const buffer=await decodeSavedSound(context,choice.custom);
-   const source=context.createBufferSource(), gain=context.createGain();
-   gain.gain.value=.65;source.buffer=buffer;source.connect(gain);gain.connect(context.destination);source.start();
-   return;
+  let buffer;
+  try{buffer=await getSoundBuffer(context,choice)}
+  catch{
+   if(version!==playbackVersion)return;
+   if(preview)toast('Nie udało się odtworzyć pliku. Zamiast niego usłyszysz krótki sygnał.');
   }
-  for(const [index,frequency] of (sounds[choice.selected]?.notes||sounds.beep.notes).entries()){
-   const start=context.currentTime+index*.17;
-   const tone=context.createOscillator(),gain=context.createGain();
-   tone.type=choice.selected==='chime'?'sine':'triangle';tone.frequency.value=frequency;
-   gain.gain.setValueAtTime(.001,start);gain.gain.exponentialRampToValueAtTime(.13,start+.02);
-   gain.gain.exponentialRampToValueAtTime(.001,start+.16);
-   tone.connect(gain);gain.connect(context.destination);tone.start(start);tone.stop(start+.17);
-  }
+  if(version!==playbackVersion)return;
+  if(buffer)playSample(context,buffer);
+  else playTonePattern(context,choice.selected);
  }catch{if(preview)toast('Nie udało się odtworzyć dźwięku.')}
 }
 async function importTimerSound(file){
