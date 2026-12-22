@@ -9,7 +9,7 @@ const blank=()=>normalize({plans:[],history:[],exercises:[]});
 const pendingKey=a=>'glowacs-pending-'+base+'-'+a.id;
 const authStorageKey='glowacs-auth-v1-'+base;
 const memoryAuth=new Map();
-let rememberAuth=false,restoringAccount=false,authClient=null;
+let rememberAuth=false,restoringAccount=false,authClient=null,authView='login';
 try{rememberAuth=!!localStorage.getItem(authStorageKey)}catch{}
 const savedAuth={
  getItem(key){
@@ -158,7 +158,7 @@ async function restoreAccount(){
 }
 async function login(register){
  if(loginBusy||account)return;
- const nick=$('loginAlias').value.trim();
+ const nick=$('loginAlias')?.value.trim()||'';
  if(nick&&!aliasValue(nick))return toast('Wybierz pseudonim bez adresu e-mail i identyfikatora.');
  const email=$('email').value.trim(),password=$('password').value;
  if(!ready||!email||password.length<8){toast('Podaj e-mail i hasło o długości co najmniej 8 znaków.');return}
@@ -212,10 +212,30 @@ function teamBtn(action,title,css='',data=''){return '<button type="button" clas
 const idx=(i,j='')=>'data-i="'+i+'" data-j="'+j+'"';
 const isCoach=()=>['coach','admin'].includes(account?.role);
 const rolePL=r=>({client:'Podopieczny',coach:'Trener',admin:'Administrator'})[r]||'';
+function showAuth(view){
+ if(account){go('account');return}
+ if(loginBusy)return;
+ const email=$('email')?.value||'';
+ authView=view;
+ go('account');
+ if($('email')){$('email').value=email;$('email').focus()}
+}
+function authPage(){
+ if(!ready)return heading('Konto','W trybie gościa treningi zapisują się w tej przeglądarce.')+
+  '<div class="panel stack"><h2>Tryb lokalny</h2><p>Właściciel strony musi jeszcze połączyć aplikację z Supabase w pliku config.js.</p></div>';
+ const signup=authView==='signup';
+ return heading(signup?'Załóż konto':'Zaloguj się',signup?'Zapisuj treningi na koncie i korzystaj z nich na różnych urządzeniach.':'Otwórz swój dziennik treningowy.')+
+  '<form class="panel stack auth-panel" data-auth-form="'+authView+'">'+
+  '<label>E-mail<input type="email" name="email" autocomplete="username" id="email" required></label>'+
+  '<label>Hasło '+(signup?'· minimum 8 znaków':'')+'<input type="password" name="password" autocomplete="'+(signup?'new-password':'current-password')+'" id="password" minlength="8" required></label>'+
+  (signup?'<label>Pseudonim (opcjonalnie)<input name="nickname" autocomplete="nickname" maxlength="80" id="loginAlias" placeholder="np. KacperFit"></label><small>Pseudonim jest widoczny przy udostępnianych planach i w zespole.</small>':
+   '<label class="row"><input type="checkbox" id="rememberLogin" '+(rememberAuth?'checked':'')+'> Zapamiętaj mnie na tym urządzeniu</label><small>Zaznacz tylko na zaufanym urządzeniu.</small>')+
+  '<button class="primary" type="submit">'+(signup?'Załóż konto':'Zaloguj się')+'</button>'+
+  '<div class="row auth-switch"><small>'+(signup?'Masz już konto?':'Nie masz jeszcze konta?')+'</small>'+
+  btn(signup?'show-login':'show-signup',signup?'Przejdź do logowania':'Przejdź do rejestracji','mini ghost')+'</div></form>';
+}
 function accountPage(){
- if(!account)return heading('Konto','W trybie gościa treningi zapisują się w tej przeglądarce.')+(ready?
- '<div class="panel stack"><label>E-mail<input type="email" autocomplete="email" id="email"></label><label>Hasło · minimum 8 znaków<input type="password" autocomplete="current-password" id="password"></label><label>Pseudonim (opcjonalnie)<input id="loginAlias" autocomplete="off" maxlength="80" placeholder="np. KacperFit"></label><small>Widoczny przy udostępnionych planach i w zespole. Wpisanie pseudonimu zmieni go po zalogowaniu. Zostaw puste, aby zachować obecną nazwę.</small><label class="row"><input type="checkbox" id="rememberLogin" '+(rememberAuth?'checked':'')+'> Zapamiętaj mnie na tym urządzeniu</label><small>Zaznacz tylko na zaufanym urządzeniu.</small><div class="row">'+teamBtn('login','Zaloguj się','primary')+teamBtn('signup','Utwórz konto')+'</div><small>Dane gościa pozostają oddzielne.</small></div>':
- '<div class="panel stack"><h2>Tryb lokalny</h2><p>Właściciel strony musi jeszcze połączyć aplikację z Supabase w pliku config.js.</p></div>');
+ if(!account)return authPage();
  const a=account,guest=load(),hasGuest=guest.plans.length||guest.exercises.length||guest.history.length||guest.draft;
  return heading('Moje konto · '+esc(displayAlias(a.name)),esc(a.email),teamBtn('logout','Wyloguj'))+
  '<div class="grid"><section class="panel stack"><div class="row spread"><span class="tag">'+rolePL(a.role)+'</span>'+teamBtn('refresh','Odśwież dane','mini')+'</div><label>Pseudonim widoczny przy planach i w zespole<input maxlength="80" id="nickname" value="'+esc(aliasValue(a.name))+'"></label>'+teamBtn('rename','Zapisz pseudonim')+'<details><summary>Weryfikacja konta dla trenera</summary>'+teamBtn('copy-id','Kopiuj ID konta','mini')+'</details>'+
@@ -276,7 +296,6 @@ function ask(title,body,fn){confirmBox(title,body,()=>guarded(fn))}
 async function showRoles(){roles=(await rpc('roles')).map(p=>({...p,name:displayAlias(p.name)}));go('roles')}
 async function handleTeam(b){
  const {cloud:act,i,j}=b.dataset,l=team[i],entry=l?.entries[j];
- if(act==='signup'||act==='login')return login(act==='signup');
  if(!account)return;
  switch(act){
  case 'logout':return logout();
@@ -347,6 +366,16 @@ async function handleTeam(b){
  case 'report':await getTeam();if(!dirty&&!blocked)coachReport();break
  }
 }
+document.addEventListener('submit',async e=>{
+ const form=e.target.closest('[data-auth-form]');
+ if(!form)return;
+ e.preventDefault();
+ if(loginBusy)return;
+ const button=form.querySelector('button[type="submit"]');
+ button.disabled=true;
+ try{await guarded(()=>login(form.dataset.authForm==='signup'))}
+ finally{button.disabled=false}
+});
 document.addEventListener('click',e=>{
  const b=e.target.closest('[data-cloud]');if(!b||!b.dataset.cloud||b.disabled)return;
  b.disabled=true;guarded(()=>handleTeam(b)).finally(()=>b.disabled=false)
