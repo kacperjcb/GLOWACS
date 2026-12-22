@@ -12,7 +12,7 @@
 <style>
 :root{color-scheme:dark;--bg:#101310;--panel:#1b201c;--panel2:#252c26;--border:#364036;--lime:#c8f76d;--ink:#f2f6ef;--muted:#aab5a8;--warn:#ffb069;--red:#ff9292;--radius:18px}
 *{box-sizing:border-box}html{scroll-behavior:smooth;scroll-padding-top:140px}button:active,a.btn:active{transform:translateY(1px)}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}button,input,textarea,select{font:inherit;color:inherit}button,a.btn{border:1px solid var(--border);background:var(--panel2);padding:11px 15px;border-radius:12px;min-height:44px;font-weight:650;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;gap:6px;max-width:100%;text-align:center;overflow-wrap:anywhere}button:hover,a.btn:hover{border-color:var(--lime)}button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--lime);outline-offset:2px}button.primary,a.primary{background:var(--lime);border-color:var(--lime);color:#182114}button.danger{color:var(--red)}button.ghost{background:transparent}button.mini{padding:7px 10px;font-size:13px;min-height:40px}button:disabled{opacity:.45;cursor:default}input,textarea,select{background:#121712;border:1px solid var(--border);border-radius:11px;padding:10px;width:100%;min-width:0;font-size:16px}input[type=checkbox]{width:21px;height:21px;accent-color:var(--lime);margin:0}textarea{resize:vertical;min-height:66px}label{color:var(--muted);font-size:12px;font-weight:600;display:grid;gap:5px;min-width:0}a{color:var(--lime)}h1,h2,h3,p{margin:0;overflow-wrap:anywhere}h1{font-size:clamp(26px,4vw,36px);line-height:1.15;letter-spacing:-.7px}h2{font-size:19px;line-height:1.25}h3{font-size:16px}small,.muted{color:var(--muted)}.shell{max-width:1080px;margin:auto;padding:0 20px}.top{padding:22px 0 15px;display:flex;align-items:center;justify-content:space-between;gap:10px}.brand{display:flex;align-items:center;gap:11px;min-width:0}.mark{background:var(--lime);color:#182114;width:42px;height:42px;display:grid;place-items:center;font-size:25px;line-height:1;font-weight:950;border-radius:13px;flex-shrink:0}.brand strong{display:block;font-weight:900;letter-spacing:1px;font-size:17px}.brand small{font-size:11px;letter-spacing:1.2px;text-transform:uppercase}.status{font-size:11px;color:var(--muted);text-align:right}.status b{color:var(--lime)}
-.navwrap{background:#101310f5;position:sticky;top:0;z-index:5;border-bottom:1px solid var(--border);backdrop-filter:blur(12px)}nav{display:flex;flex-wrap:wrap;gap:6px;padding:8px 0 10px;overflow-x:auto;scrollbar-width:thin}nav button{background:transparent;border-color:transparent;white-space:nowrap;flex:1;padding:10px 12px;color:var(--muted);font-size:14px}nav button[aria-current=page]{background:var(--panel2);border-color:var(--border);color:var(--lime)}main{padding-top:24px!important;padding-bottom:110px!important}.heading{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;margin-bottom:20px}.heading p{margin-top:7px;color:var(--muted)}.stack{display:grid;gap:14px}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.trio{grid-template-columns:repeat(3,minmax(0,1fr))}.panel{padding:20px;background:var(--panel);border:1px solid var(--border);border-radius:var(--radius);min-width:0}.panel>h2,.panel>h3{margin-bottom:12px}.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.spread{justify-content:space-between}.row>*{min-width:0}.grow{flex:1}.fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.fields.three{grid-template-columns:repeat(3,minmax(0,1fr))}.full{grid-column:1/-1}.line{height:1px;background:var(--border);margin:14px 0}.empty{border:1px dashed var(--border);color:var(--muted);border-radius:14px;padding:18px;text-align:center}.tag{border-radius:999px;padding:4px 10px;background:#30392d;color:var(--lime);font-size:12px;font-weight:700;display:inline-block}.tag.gold{color:var(--warn);background:#47382a}.value{font-size:29px;font-weight:800;letter-spacing:-.8px;color:var(--lime);line-height:1.2}.kpi{display:grid;gap:7px}.exercise{background:#141a15;border:1px solid var(--border);border-radius:14px;padding:14px;display:grid;gap:12px;margin:12px 0}.exname{font-size:17px;font-weight:750;overflow-wrap:anywhere}.set{border-top:1px solid var(--border);padding-top:10px;display:grid;gap:9px}.setmain{display:grid;grid-template-columns:38px repeat(3,minmax(0,1fr)) 37px;gap:7px;align-items:end}.setmain .number{align-self:center;color:var(--lime);font-weight:bold;font-variant-numeric:tabular-nums}.setmain button{padding:6px;font-size:18px}.set.done{border-left:3px solid var(--lime);padding-left:8px}.morefields{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}.setdetails summary{color:var(--muted);cursor:pointer;font-size:12px;padding:5px 0}.setdetails[open] summary{margin-bottom:8px}.timer{position:fixed;z-index:6;left:50%;transform:translateX(-50%);bottom:calc(10px + env(safe-area-inset-bottom));width:min(600px,calc(100% - 24px));border:1px solid #6c8549;background:#20291eef;backdrop-filter:blur(12px);border-radius:16px;padding:12px;box-shadow:0 8px 28px #0008;align-items:center;display:none}.timer.on{display:flex;gap:8px}.timer strong{color:var(--lime);font-size:26px;font-variant-numeric:tabular-nums}.timer .grow{min-width:84px}.timer small{display:block;font-size:11px}.toast{position:fixed;bottom:110px;left:50%;transform:translateX(-50%);max-width:calc(100% - 30px);width:max-content;background:var(--ink);color:#182114;border-radius:12px;padding:12px 15px;box-shadow:0 6px 25px #0006;z-index:30;font-weight:650;display:none}.toast.on{display:block}.overlay{display:none;position:fixed;z-index:20;inset:0;background:#000b;align-items:flex-end;justify-content:center;padding:12px;overflow:auto}.overlay.on{display:flex}.modal{width:min(540px,100%);max-height:calc(90dvh - env(safe-area-inset-bottom));overflow:auto;background:var(--panel);border:1px solid var(--border);border-radius:22px;padding:20px;margin:auto auto max(10px,env(safe-area-inset-bottom));display:grid;gap:13px;box-shadow:0 12px 80px #0009}.choice{width:100%;text-align:left;justify-content:flex-start}.choice small{display:block}.calendar{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px}.calendar .dow{text-align:center;font-size:11px;color:var(--muted)}.day{min-height:68px;display:grid;gap:3px;place-items:center;padding:7px 1px;background:#141a15;border-color:var(--border);font-weight:600}.day.outside{opacity:.45}.day.selected{border-color:var(--lime);background:#344329;color:var(--lime)}.day.today{box-shadow:inset 0 0 0 1px var(--lime)}.dots{display:flex;gap:4px;height:9px;justify-content:center}.dot{width:7px;height:7px;border-radius:50%;background:var(--lime)}.dot.scheduled{background:var(--warn)}.record{display:grid;gap:8px;border-top:1px solid var(--border);padding:13px 0}.record:first-child{border-top:0}.chart{display:flex;gap:7px;align-items:flex-end;height:170px;padding-top:8px;overflow-x:auto}.barwrap{min-width:35px;flex:1;align-self:stretch;display:flex;align-items:center;justify-content:end;flex-direction:column;gap:4px}.bar{width:min(44px,80%);min-height:3px;border-radius:5px 5px 0 0;background:linear-gradient(180deg,var(--lime),#749942)}.barwrap span{font-size:10px;color:var(--muted);white-space:nowrap}.barwrap b{font-size:12px;color:var(--ink)}.scrolltable{overflow:auto}table{border-collapse:collapse;min-width:100%;font-size:13px;text-align:left}th,td{border-bottom:1px solid var(--border);padding:9px;white-space:nowrap}th{color:var(--muted)}.contact a{justify-content:flex-start;width:100%;font-size:16px}.contact .icon{height:36px;width:36px;display:grid;place-items:center;background:var(--panel);border-radius:10px}.contact strong{display:block}.contact small{display:block}.foot{color:var(--muted);font-size:12px;text-align:center;margin-top:30px}
+.navwrap{background:#101310f5;position:sticky;top:0;z-index:5;border-bottom:1px solid var(--border);backdrop-filter:blur(12px)}nav{display:flex;flex-wrap:wrap;gap:6px;padding:8px 0 10px;overflow-x:auto;scrollbar-width:thin}nav button{background:transparent;border-color:transparent;white-space:nowrap;flex:1;padding:10px 12px;color:var(--muted);font-size:14px}nav button[aria-current=page]{background:var(--panel2);border-color:var(--border);color:var(--lime)}main{padding-top:24px!important;padding-bottom:110px!important}.heading{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;margin-bottom:20px}.heading p{margin-top:7px;color:var(--muted)}.stack{display:grid;gap:14px}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.trio{grid-template-columns:repeat(3,minmax(0,1fr))}.panel{padding:20px;background:var(--panel);border:1px solid var(--border);border-radius:var(--radius);min-width:0}.panel>h2,.panel>h3{margin-bottom:12px}.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.spread{justify-content:space-between}.row>*{min-width:0}.grow{flex:1}.fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.fields.three{grid-template-columns:repeat(3,minmax(0,1fr))}.full{grid-column:1/-1}.line{height:1px;background:var(--border);margin:14px 0}.empty{border:1px dashed var(--border);color:var(--muted);border-radius:14px;padding:18px;text-align:center}.tag{border-radius:999px;padding:4px 10px;background:#30392d;color:var(--lime);font-size:12px;font-weight:700;display:inline-block}.tag.gold{color:var(--warn);background:#47382a}.value{font-size:29px;font-weight:800;letter-spacing:-.8px;color:var(--lime);line-height:1.2}.kpi{display:grid;gap:7px}.exercise{background:#141a15;border:1px solid var(--border);border-radius:14px;padding:14px;display:grid;gap:12px;margin:12px 0}.exname{font-size:17px;font-weight:750;overflow-wrap:anywhere}.set{border-top:1px solid var(--border);padding-top:10px;display:grid;gap:9px}.setmain{display:grid;grid-template-columns:38px repeat(3,minmax(0,1fr)) 37px;gap:7px;align-items:end}.setmain .number{align-self:center;color:var(--lime);font-weight:bold;font-variant-numeric:tabular-nums}.setmain button{padding:6px;font-size:18px}.set.done{border-left:3px solid var(--lime);padding-left:8px}.morefields{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}.setdetails summary{color:var(--muted);cursor:pointer;font-size:12px;padding:5px 0}.setdetails[open] summary{margin-bottom:8px}.timer{position:fixed;z-index:6;left:50%;transform:translateX(-50%);bottom:calc(10px + env(safe-area-inset-bottom));width:min(600px,calc(100% - 24px));border:1px solid #6c8549;background:#20291eef;backdrop-filter:blur(12px);border-radius:16px;padding:12px;box-shadow:0 8px 28px #0008;align-items:center;display:none}.timer.on{display:flex;gap:8px}.timer strong{color:var(--lime);font-size:26px;font-variant-numeric:tabular-nums}.timer .grow{min-width:84px}.timer small{display:block;font-size:11px}.toast{position:fixed;bottom:110px;left:50%;transform:translateX(-50%);max-width:calc(100% - 30px);width:max-content;background:var(--ink);color:#182114;border-radius:12px;padding:12px 15px;box-shadow:0 6px 25px #0006;z-index:30;font-weight:650;display:none}.toast.on{display:block}.overlay{display:none;position:fixed;z-index:20;inset:0;background:#000b;align-items:flex-end;justify-content:center;padding:12px;overflow:auto}.overlay.on{display:flex}.modal{width:min(540px,100%);max-height:calc(90dvh - env(safe-area-inset-bottom));overflow:auto;background:var(--panel);border:1px solid var(--border);border-radius:22px;padding:20px;margin:auto auto max(10px,env(safe-area-inset-bottom));display:grid;gap:13px;box-shadow:0 12px 80px #0009}.choice{width:100%;text-align:left;justify-content:flex-start}.choice small{display:block}.calendar{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px}.calendar .dow{text-align:center;font-size:11px;color:var(--muted)}.day{min-height:68px;display:grid;gap:3px;place-items:center;padding:7px 1px;background:#141a15;border-color:var(--border);font-weight:600}.day.outside{opacity:.45}.day.selected{border-color:var(--lime);background:#344329;color:var(--lime)}.day.today{box-shadow:inset 0 0 0 1px var(--lime)}.dots{display:flex;gap:4px;height:9px;justify-content:center}.dot{width:7px;height:7px;border-radius:50%;background:var(--lime)}.dot.scheduled{background:var(--warn)}.record{display:grid;gap:8px;border-top:1px solid var(--border);padding:13px 0}.record:first-child{border-top:0}.chart{display:flex;gap:7px;align-items:flex-end;height:170px;padding-top:8px;overflow-x:auto}.barwrap{min-width:35px;flex:1;align-self:stretch;display:flex;align-items:center;justify-content:end;flex-direction:column;gap:4px}.bar{width:min(44px,80%);min-height:3px;border-radius:5px 5px 0 0;background:linear-gradient(180deg,var(--lime),#749942)}.barwrap span{font-size:10px;color:var(--muted);white-space:nowrap}.barwrap b{font-size:12px;color:var(--ink)}.scrolltable{overflow:auto}table{border-collapse:collapse;min-width:100%;font-size:13px;text-align:left}th,td{border-bottom:1px solid var(--border);padding:9px;white-space:nowrap}th{color:var(--muted)}.foot{color:var(--muted);font-size:12px;text-align:center;margin-top:30px}
 @media(min-width:700px){.overlay{align-items:center}.modal{margin:auto}}
 @media(max-width:700px){.shell{padding:0 12px}.top{padding:14px 0 10px}nav{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}nav button{font-size:12px;min-height:38px;padding:7px 3px}.panel{padding:14px}.grid{grid-template-columns:1fr}.grid.trio{grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}.trio .panel{padding:9px}.value{font-size:22px}.trio span{font-size:11px}.heading{align-items:flex-start;margin-bottom:14px}main{padding-top:17px!important}.fields.three{grid-template-columns:repeat(2,minmax(0,1fr))}.exercise{padding:10px}.setmain{grid-template-columns:25px repeat(3,minmax(0,1fr)) 34px;gap:5px}.setmain input{padding:8px 5px}.setmain label{font-size:10px}.morefields{grid-template-columns:repeat(2,minmax(0,1fr))}.day{min-height:53px;font-size:13px}.timer{padding:9px;gap:5px!important}.timer button{padding:7px 9px;font-size:12px}.brand strong{font-size:15px}.brand small{font-size:10px}.mark{width:36px;height:36px;font-size:21px}.status{font-size:10px}}
 .status{max-width:38%;overflow-wrap:anywhere}.top.shell{padding-inline:16px}
@@ -60,6 +60,7 @@ nav button{padding:9px 7px}.panel,.record,.stack{overflow-wrap:anywhere;min-widt
 }
 .timer-sound-settings{margin-top:16px}.timer #timerDetails{max-width:280px}.timer #timerDetails[hidden],.timer button[hidden]{display:none}
 .auth-panel{width:min(100%,480px)}.auth-panel .auth-switch{gap:7px}.auth-switch button{color:var(--lime)}
+.workout-actions{margin-bottom:14px}.workout-actions button{min-height:44px}
 </style>
 </head>
 <body>
@@ -254,10 +255,15 @@ function sessionPage(expanded=new Set()){
  '<div class="grid"><div class="panel stack"><h2>Trening bez planu</h2><p class="muted">Dobierz ćwiczenia w trakcie sesji. Wyniki zapiszą się w historii.</p>'+btn('start-add','+ Dodaj ćwiczenie','primary')+btn('start-free','Rozpocznij pusty trening')+'</div><div class="panel stack"><h2>Wybierz plan</h2>'+ (db.plans.length?db.plans.map(p=>btn('start-plan',esc(p.name)+' · '+p.items.length+' ćw.','choice','data-id="'+esc(p.id)+'"')).join(''):empty('Nie masz jeszcze planów.')+btn('nav','Utwórz plan','','data-id="plans"'))+'</div></div>'+
  '<div class="line"></div>'+recentSummary();
  const count=totalSets(d.items),done=d.items.reduce((n,i)=>n+i.sets.filter(s=>s.done).length,0);
- return heading(d.editingId?'Edytuj trening':'Aktywny trening',d.editingId?'Zaktualizuj zapis w historii.':'Wyniki są zapisywane podczas edycji.',btn('save-session',d.editingId?'Zapisz zmiany':'Zakończ trening','primary'))+
- '<div class="panel stack"><div class="row spread"><span class="tag" id="progress-count">'+done+' / '+count+' wykonanych serii</span>'+btn('custom-timer','Timer: przerwa / EMOM','mini')+'</div><details class="quiet-details" data-session-details="training-info" '+(expanded.has('training-info')?'open':'')+'><summary>Nazwa, data i opcje treningu</summary><div class="fields">'+field('Nazwa treningu','name',d.name,'data-context="draft-head"','text','placeholder="np. Pull"')+field('Data','date',d.date,'data-context="draft-head"','date')+'</div><div class="row">'+btn('discard-session',d.editingId?'Anuluj edycję':'Porzuć trening','mini danger')+'</div></details></div>'+
+ return heading(d.editingId?'Edytuj trening':'Aktywny trening',
+  d.editingId?'Zapisz zmiany, aby zaktualizować wpis w Historii.':'Szkic zapisuje się automatycznie. Użyj „Zapisz trening”, aby przenieść go do Historii.')+
+  '<div class="row workout-actions" aria-label="Zarządzanie treningiem">'+
+  btn('save-session',d.editingId?'Zapisz zmiany':'Zapisz trening','primary')+
+  btn('discard-session',d.editingId?'Anuluj edycję':'Porzuć trening','ghost danger')+
+  '</div>'+
+ '<div class="panel stack"><div class="row spread"><span class="tag" id="progress-count">'+done+' / '+count+' wykonanych serii</span>'+btn('custom-timer','Timer: przerwa / EMOM','mini')+'</div><details class="quiet-details" data-session-details="training-info" '+(expanded.has('training-info')?'open':'')+'><summary>Nazwa, data i opcje treningu</summary><div class="fields">'+field('Nazwa treningu','name',d.name,'data-context="draft-head"','text','placeholder="np. Pull"')+field('Data','date',d.date,'data-context="draft-head"','date')+'</div></details></div>'+
  '<div class="stack">'+d.items.map(i=>sessionExerciseCard(i,expanded)).join('')+(d.items.length?'':empty('Dodaj pierwsze ćwiczenie.'))+'</div>'+
- '<div class="row">'+btn('pick','+ Dodaj ćwiczenie','primary','data-context="draft"') +btn('save-session',d.editingId?'Zapisz zmiany':'Zakończ trening','')+'</div>'
+ '<div class="row">'+btn('pick','+ Dodaj ćwiczenie','primary','data-context="draft"')+'</div>'
 }
 function recentSummary(){return '<div class="panel"><h2>Ostatni trening</h2>'+(sortedHistory()[0]?historyCard(sortedHistory()[0],true):empty('Twoje ukończone treningi pojawią się tutaj.'))+'</div>'}
 function planCard(plan){
@@ -398,14 +404,85 @@ function addToContext(e,context){
 }
 function scheduleModal(planId='',date=calDay){if(!db.plans.length){toast('Najpierw utwórz plan treningowy.');go('plans');return}openModal('Zaplanuj trening','<label>Plan<select id="modalPlan">'+db.plans.map(p=>opt(p.id,p.name,planId||db.plans[0].id)).join('')+'</select></label><label>Data<input id="modalDate" type="date" value="'+date+'"></label>'+btn('save-schedule','Zapisz w kalendarzu','primary'))}
 function contextItem(el){const ctx=el.dataset.context;return (ctx==='draft'?db.draft?.items:planBy(ctx)?.items)?.find(i=>i.id===el.dataset.item)}
+let finishingWorkout=false;
+function completedWorkout(draft,logbook=db){
+ const record={id:draft.editingId||draft.id,planId:draft.planId,
+  name:draft.name.trim()||'Trening bez planu',date:draft.date,items:cp(draft.items)};
+ const history=logbook.history.slice(),index=history.findIndex(entry=>entry.id===record.id);
+ if(index>=0)history[index]=record;
+ else history.push(record);
+ const schedule=draft.scheduleId?logbook.schedule.filter(entry=>entry.id!==draft.scheduleId):logbook.schedule;
+ return {record,next:{...logbook,history,schedule,draft:null,timer:null}};
+}
+function sameSavedWorkout(left,right){
+ if(left===right)return true;
+ if(!left||!right||typeof left!=='object'||typeof right!=='object'||Array.isArray(left)!==Array.isArray(right))return false;
+ const keys=Object.keys(left);
+ return keys.length===Object.keys(right).length&&keys.every(key=>Object.hasOwn(right,key)&&sameSavedWorkout(left[key],right[key]));
+}
+async function finalizeWorkout(draft){
+ if(finishingWorkout||db.draft!==draft)return;
+ const owner=account,activeEmom=emom;
+ const resuming=activeEmom?.draft===draft&&!activeEmom.finished&&activeEmom.paused===null;
+ if(resuming)activeEmom.paused=Math.max(1,activeEmom.end-Date.now());
+ const main=$('main'),nav=$('nav'),menu=$('mobileMenu');
+ finishingWorkout=true;main.inert=nav.inert=menu.inert=true;
+ const button=main.querySelector?.('[data-a="save-session"]');
+ const label=button?.textContent;
+ if(button)button.textContent='Zapisywanie…';
+ try{
+  const {record,next}=completedWorkout(draft);
+  if(!owner){
+   localStorage.setItem(KEY,JSON.stringify(next));
+   db=next;
+  }else{
+   if(dirty&&!await sync()){
+    toast(blocked?'Konflikt wersji. Trening nadal jest w szkicu. Sprawdź zakładkę Konto.':
+     'Zapis w chmurze jest niedostępny. Trening nadal jest w szkicu.');
+    return;
+   }
+   if(account!==owner||db.draft!==draft)return;
+   try{
+    const reply=await rpc('save',{rev:owner.rev,data:next},owner);
+    if(account!==owner||db.draft!==draft)return;
+    owner.rev=reply.rev;db=next;
+   }catch{
+    if(account!==owner||db.draft!==draft)return;
+    // A lost response can mask a successful write. Confirm the snapshot before reporting failure.
+    let server;
+    try{server=await rpc('open',{},owner)}catch{}
+    if(account!==owner||db.draft!==draft)return;
+    const saved=server?.data?.history?.find(entry=>entry.id===record.id);
+    if(!sameSavedWorkout(record,saved)||server.data.draft?.id===draft.id){
+     toast('Brak potwierdzenia zapisu. Trening nadal jest w szkicu.');
+     return;
+    }
+    owner.rev=server.rev;db=normalize(server.data);
+   }
+   dirty=blocked=false;
+   try{localStorage.removeItem(pendingKey(owner))}catch{}
+   status('✓ Zapisano w chmurze');
+  }
+  emom=null;go('history');toast(owner?'✓ Trening zapisany w chmurze.':'✓ Trening zapisany w tej przeglądarce.');
+ }catch{
+  toast('Nie udało się zapisać treningu. Wciąż jest otwarty jako szkic.');
+ }finally{
+  finishingWorkout=false;main.inert=nav.inert=menu.inert=false;
+  if(button?.isConnected)button.textContent=label;
+  if(resuming&&emom===activeEmom&&db.draft===draft){
+   activeEmom.end=Date.now()+activeEmom.paused;activeEmom.paused=null;
+  }
+ }
+}
 function saveCompleted(){
- const d=db.draft;if(!d)return;
+ const d=db.draft;
+ if(!d||finishingWorkout)return;
  if(!validDate(d.date)){toast('Wybierz prawidłową datę.');return}
  if(!d.items.length||d.items.every(i=>!i.sets.length)){toast('Dodaj przynajmniej jedno ćwiczenie i serię.');return}
- // Every entered set is preserved. The checkmark is optional, including for previously logged workouts.
- const done=()=>{const h={id:d.editingId||uid(),planId:d.planId,name:d.name.trim()||'Trening bez planu',date:d.date,items:cp(d.items)};const ix=db.history.findIndex(x=>x.id===h.id);if(ix>=0)db.history[ix]=h;else db.history.push(h);
- if(d.scheduleId)db.schedule=db.schedule.filter(s=>s.id!==d.scheduleId);db.draft=null;db.timer=null;persist();go('history');toast('Trening zapisany.')};
- if(!d.editingId&&d.items.some(i=>i.sets.some(s=>!s.done))){confirmBox('Zakończyć trening?','Niezaznaczone serie też zostaną zapisane z wpisanymi wynikami. Jeśli chcesz je pominąć, usuń je przed zapisem.',done)}else done()
+ const save=()=>finalizeWorkout(d);
+ if(!d.editingId&&d.items.some(i=>i.sets.some(s=>!s.done))){
+  confirmBox('Zapisać trening?','Niezaznaczone serie też zostaną zapisane z wpisanymi wynikami. Jeśli chcesz je pominąć, usuń je przed zapisem.',save);
+ }else save();
 }
 function timerStart(seconds,label='Przerwa'){seconds=num(seconds);if(!seconds)return;emom=null;prepareTimerSound();db.timer={end:Date.now()+seconds*1000,paused:0,label};persist();updateTimer()}
 function timerRemaining(){return db.timer?Math.max(0,db.timer.paused||Math.ceil((db.timer.end-Date.now())/1000)):0}
@@ -582,7 +659,14 @@ document.addEventListener('click',async e=>{
  case 'delete-set':{const i=contextItem(b);if(i){i.sets.splice(Number(b.dataset.set),1);persist();render()}break}
  case 'delete-item':{const target=c==='draft'?db.draft:planBy(c);if(target){target.items=target.items.filter(i=>i.id!==b.dataset.item);persist();render()}break}
  case 'save-session':saveCompleted();break;
- case 'discard-session':confirmBox('Porzucić bieżącą sesję?','Niezapisane zmiany zostaną usunięte.',()=>{db.draft=null;db.timer=null;persist();render()});break;
+ case 'discard-session':{
+  if(finishingWorkout||!db.draft)break;
+  const editing=!!db.draft.editingId;
+  confirmBox(editing?'Anulować edycję?':'Porzucić trening?',
+   editing?'Zmiany w szkicu zostaną usunięte. Wpis w Historii pozostanie.':'Szkic zostanie usunięty.',
+   ()=>{db.draft=null;db.timer=null;emom=null;persist();render()});
+  break;
+ }
  case 'history-to-plan':{
   const workout=db.history.find(h=>h.id===id);
   if(!workout?.items.length)break;
@@ -630,7 +714,6 @@ document.addEventListener('click',async e=>{
  case 'timer-add':if(db.timer){if(db.timer.paused)db.timer.paused+=15;else db.timer.end=Math.max(Date.now(),db.timer.end)+15000;persist();updateTimer()}break;
  case 'timer-toggle':if(emom){toggleEmom();break}if(db.timer&&timerRemaining()){if(db.timer.paused){prepareTimerSound();db.timer.end=Date.now()+db.timer.paused*1000;db.timer.paused=0}else db.timer.paused=timerRemaining();persist();updateTimer()}break;
  case 'timer-stop':if(emom){emom=null}else if(db.timer){db.timer=null;persist()}updateTimer();break;
-
  case 'close-modal':closeModal();break;
  case 'confirm':{const fn=modalState.confirm;closeModal();fn?.();break}
  }
