@@ -101,7 +101,7 @@ function pending(){
 }
 function changeCloud(){
  dirty=true;pending();status(blocked?'Konflikt · Konto':'Oczekuje na zapis');
- clearTimeout(queued);queued=setTimeout(()=>sync(),1000);
+ clearTimeout(queued);queued=setTimeout(()=>sync(),250);
 }
 async function sync(){
  if(!account||blocked)return false;
@@ -380,7 +380,50 @@ document.addEventListener('click',e=>{
  const b=e.target.closest('[data-cloud]');if(!b||!b.dataset.cloud||b.disabled)return;
  b.disabled=true;guarded(()=>handleTeam(b)).finally(()=>b.disabled=false)
 });
-window.addEventListener('online',()=>{if(dirty)sync()});
+const refreshInterval=2500;
+let readingBook=null,lastBookPoll=0,nextBookPoll=0,pullFailures=0;
+function canUpdateBook(){
+ const active=document.activeElement;
+ return !document.hidden&&!finishingWorkout&&!loginBusy&&
+  !$('overlay').classList.contains('on')&&!active?.matches?.('input, textarea, select, [contenteditable="true"]');
+}
+function applyRemoteBook(owner,remote){
+ const incoming=normalize(remote.data||blank());
+ // A rest alert belongs to the device that started it.
+ incoming.timer=incoming.draft?.id===db.draft?.id?db.timer:null;
+ db=incoming;
+ Object.assign(owner,{rev:remote.rev,name:remote.name,role:remote.role});
+ status('✓ Zsynchronizowano');
+ render();
+}
+async function liveBook(force=false){
+ const owner=account;
+ if(!owner||blocked||navigator.onLine===false||!canUpdateBook())return;
+ if(dirty){if(force&&!pushing)await sync();return}
+ if(pushing||readingBook||!force&&(Date.now()<nextBookPoll||Date.now()-lastBookPoll<refreshInterval))return;
+ lastBookPoll=Date.now();
+ const revision=owner.rev;
+ const read=(async()=>{
+  try{
+   const remote=await rpc('open',{},owner);
+   if(account!==owner)return;
+   pullFailures=0;nextBookPoll=0;
+   if(dirty||pushing||owner.rev!==revision||!canUpdateBook())return;
+   if(Number(remote.rev)>Number(revision))applyRemoteBook(owner,remote);
+  }catch{
+   if(account===owner){
+    pullFailures++;
+    nextBookPoll=Date.now()+Math.min(30000,refreshInterval*2**Math.min(pullFailures,4));
+   }
+  }
+ })();
+ readingBook=read;
+ try{await read}finally{if(readingBook===read)readingBook=null}
+}
+window.addEventListener('online',()=>liveBook(true));
+window.addEventListener('focus',()=>liveBook(true));
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)liveBook(true)});
+setInterval(liveBook,refreshInterval);
 window.addEventListener('pagehide',()=>{if(account&&dirty)pending()});
-window.addEventListener('pageshow',e=>{if(e.persisted){if(!account)restoreAccount();else if(dirty)sync()}});
+window.addEventListener('pageshow',e=>{if(e.persisted){if(!account)restoreAccount();else liveBook(true)}});
 setInterval(()=>{if(account&&dirty&&!blocked&&navigator.onLine)sync()},30000);
