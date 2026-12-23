@@ -231,15 +231,46 @@ document.addEventListener('keydown',e=>{
 function render(){
  const expanded=new Set(Array.from($('main').querySelectorAll?.('details[data-session-details][open]')||[],details=>details.dataset.sessionDetails));
  $('brandAlias').textContent=account?displayAlias(account.name):'Calisthenics logbook';
- const nav=[['session','Trening'],['plans','Plany'],['discover','Odkrywaj'],['library','Ćwiczenia'],['history','Historia'],['calendar','Kalendarz'],['stats','Progres'],['reports','Eksport'],['account','Konto']];
+ const nav=[['session','Trening'],['plans','Plany'],['discover','Odkrywaj'],['library','Ćwiczenia'],['history','Historia'],['calendar','Kalendarz'],['stats','Progres'],['ranking','Ranking XP'],['reports','Eksport'],['account','Konto']];
  if(account)nav.push(['team',isCoach()?'Trener':'Zespół']);
  if(account?.role==='admin')nav.push(['roles','Role']);
  if(tab==='roles'&&account?.role!=='admin'||tab==='team'&&!account)tab='account';
  $('menuPage').textContent=nav.find(([id])=>id===tab)?.[1]||'';
  $('nav').innerHTML=nav.map(([id,n])=>'<button data-a="nav" data-id="'+id+'" '+(tab===id?'aria-current="page"':'')+'>'+n+'</button>').join('');
  if(restoringAccount){$('main').innerHTML='<div class="panel" role="status">Przywracanie sesji…</div>';return}
- $('main').innerHTML=guestNotice()+({session:()=>sessionPage(expanded),plans:plansPage,discover:sharedPage,library:libraryPage,history:historyPage,calendar:calendarPage,stats:statsPage,reports:reportPage,account:accountPage,team:teamPage,roles:rolePage})[tab]()+ (tab==='account'?timerSoundSettings():'')+'<div class="foot">Glowacs Training 3.0 · '+(account?'Konto online':'Tryb gościa')+'</div>';
+ $('main').innerHTML=guestNotice()+({session:()=>sessionPage(expanded),plans:plansPage,discover:sharedPage,library:libraryPage,history:historyPage,calendar:calendarPage,stats:statsPage,ranking:rankingPage,reports:reportPage,account:accountPage,team:teamPage,roles:rolePage})[tab]()+ (tab==='account'?timerSoundSettings():'')+'<div class="foot">Glowacs Training 3.0 · '+(account?'Konto online':'Tryb gościa')+'</div>';
+ if(tab==='ranking')loadRanking();
  updateTimer();
+}
+function rankingPage(){
+ return heading('Ranking XP','Top 15 użytkowników według punktów za regularność.',btn('ranking-refresh','Odśwież'))+
+ '<section class="panel stack" aria-label="Ranking użytkowników"><div id="xpRankingRows" aria-live="polite">Pobieranie rankingu…</div><div id="xpRankingParticipation"></div></section>';
+}
+function rankingTable(rows){
+ if(!rows.length)return empty('Brak wyników w rankingu.');
+ return '<div class="scrolltable"><table aria-label="Top 15 według XP"><thead><tr><th scope="col">Miejsce</th><th scope="col">Pseudonim</th><th scope="col">Poziom</th><th scope="col">XP</th></tr></thead><tbody>'+
+ rows.map((row,index)=>'<tr><td>'+(index+1)+'</td><th scope="row">'+esc(displayAlias(row.alias))+'</th><td>'+esc(row.level)+'</td><td>'+esc(row.xp)+'</td></tr>').join('')+'</tbody></table></div>';
+}
+let rankingRequest=0;
+async function loadRanking(op='list',button){
+ const version=++rankingRequest, owner=account;
+ const current=()=>version===rankingRequest&&tab==='ranking'&&owner===account;
+ if(button)button.disabled=true;
+ try{
+  const token=owner?await accountToken(owner):undefined;
+  if(!current())return;
+  const {rows,joined}=await request('/rest/v1/rpc/glowacs_xp_ranking',{op},token);
+  if(!current())return;
+  $('xpRankingRows').innerHTML=rankingTable(rows);
+  $('xpRankingParticipation').innerHTML=owner
+   ? '<div class="row spread"><small>'+(joined?'Bierzesz udział w rankingu.':'Dołącz, aby udostępnić swój pseudonim, poziom i XP.')+'</small>'+
+     btn(joined?'ranking-leave':'ranking-join',joined?'Opuść ranking':'Dołącz do rankingu',joined?'mini':'mini primary')+'</div>'
+   : '<div class="row spread"><small>Zaloguj się, aby dołączyć do rankingu.</small>'+btn('show-login','Zaloguj się','mini')+'</div>';
+ }catch{
+  if(!current())return;
+  if(op==='list')$('xpRankingRows').textContent='Nie udało się pobrać rankingu. Spróbuj odświeżyć.';
+  else toast('Nie udało się zmienić udziału w rankingu. Spróbuj ponownie.');
+ }finally{if(button)button.disabled=false}
 }
 function prevFor(i){for(const h of sortedHistory()){if(h.id===db.draft?.editingId)continue;const match=h.items.find(x=>(i.exerciseId&&x.exerciseId===i.exerciseId)||x.name.toLowerCase()===i.name.toLowerCase());if(match&&match.sets.length)return datePL(h.date)+' · '+match.sets.map(s=>match.mode==='hold'?s.seconds+' s':s.reps+' powt.').join(' / ')}return ''}
 function field(label,key,v,at,type='text',extra=''){return '<label>'+label+'<input '+at+' data-field="'+key+'" type="'+type+'" value="'+esc(v)+'" '+extra+'></label>'}
@@ -737,6 +768,9 @@ document.addEventListener('click',async e=>{
  case 'guest-signup':case 'show-signup':showAuth('signup');break;
  case 'show-login':showAuth('login');break;
  case 'nav':closeMenu();if(id==='account'&&!account){showAuth('login');break}if(id==='team')await guarded(getTeam);else if(id==='roles')await guarded(showRoles);else go(id);break;
+ case 'ranking-refresh':await loadRanking('list',b);break;
+ case 'ranking-join':await loadRanking('join',b);break;
+ case 'ranking-leave':await loadRanking('leave',b);break;
  case 'start-free':begin();break;
  case 'start-add':startDraft();openPicker('draft');break;
  case 'start-plan':begin(id);break;
