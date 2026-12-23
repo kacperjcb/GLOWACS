@@ -62,6 +62,12 @@ nav button{padding:9px 7px}.panel,.record,.stack{overflow-wrap:anywhere;min-widt
 .auth-panel{width:min(100%,480px)}.auth-panel .auth-switch{gap:7px}.auth-switch button{color:var(--lime)}
 .workout-actions{margin-bottom:14px}.workout-actions button{min-height:44px}
 .workout-clock strong{font-variant-numeric:tabular-nums;color:var(--lime)}.workout-time-error{color:var(--red)}
+.training-xp{display:grid;gap:8px;margin-bottom:16px}
+.training-xp strong{color:var(--lime)}
+.training-xp progress{width:100%;height:8px;appearance:none;border:0;border-radius:8px;background:var(--border);overflow:hidden}
+.training-xp progress::-webkit-progress-bar{background:var(--border)}
+.training-xp progress::-webkit-progress-value{background:var(--lime)}
+.training-xp progress::-moz-progress-bar{background:var(--lime)}
 </style>
 </head>
 <body>
@@ -144,6 +150,25 @@ function load(){try{const raw=JSON.parse(localStorage.getItem(KEY)||'null');if(!
 let db=load(),tab='session',planOpen='',calDay=today(),calMonth=calDay.slice(0,7),report={from:today().slice(0,7)+'-01',to:today(),plan:'',exercise:'',source:'history'},stats={exercise:'',mode:'reps',range:'all'},modalState={},toastTimer,focusBefore;
 function persist(){if(account){changeCloud();return true}try{localStorage.setItem(KEY,JSON.stringify(db));$('status').innerHTML='<b>●</b> Tryb gościa';return true}catch(e){$('status').textContent='Błąd zapisu lokalnego';toast('Nie udało się zapisać danych. Pobierz kopię JSON.');return false}}
 function toast(s){$('toast').textContent=s;$('toast').classList.add('on');clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').classList.remove('on'),3500)}
+const xpPerTrainingDay=50;
+function trainingProgress(history){
+ const through=today();
+ const trainingDays=new Set(history.filter(h=>h.date<=through&&h.items.some(item=>item.sets.length)).map(h=>h.date));
+ const total=trainingDays.size*xpPerTrainingDay;
+ let level=1, current=total;
+ while(current>=level*xpPerTrainingDay){
+  current-=level*xpPerTrainingDay;
+  level++;
+ }
+ return {total,level,current,target:level*xpPerTrainingDay};
+}
+function trainingProgressCard(showRule=false){
+ const {level,total,current,target}=trainingProgress(db.history);
+ return '<section class="panel training-xp" aria-label="Poziom treningowy"><div class="row spread"><strong>Poziom '+level+'</strong><span>'+current+' / '+target+' XP</span></div>'+
+ '<progress aria-label="Postęp do poziomu '+(level+1)+'" value="'+current+'" max="'+target+'"></progress>'+
+ '<small>Łącznie '+total+' XP · Do następnego poziomu '+(target-current)+' XP</small>'+
+ (showRule?'<small>'+xpPerTrainingDay+' XP za dzień z zapisanym treningiem. Kolejne sesje tego samego dnia nie zwiększają XP.</small>':'')+'</section>';
+}
 const btn=(a,t,cls='',attrs='')=>'<button type="button" class="'+cls+'" data-a="'+a+'" '+attrs+'>'+t+'</button>';
 const opt=(v,l,cur)=>'<option value="'+esc(v)+'" '+(String(v)===String(cur)?'selected':'')+'>'+esc(l)+'</option>';
 const empty=s=>'<div class="empty">'+esc(s)+'</div>';
@@ -279,7 +304,7 @@ function sessionExerciseCard(item,expanded){
 }
 function sessionPage(expanded=new Set()){
  const d=db.draft;
- if(!d)return heading('Trening','Zacznij nową sesję lub skorzystaj z zapisanego planu.')+
+ if(!d)return heading('Trening','Zacznij nową sesję lub skorzystaj z zapisanego planu.')+trainingProgressCard()+
  '<div class="grid"><div class="panel stack"><h2>Trening bez planu</h2><p class="muted">Dobierz ćwiczenia w trakcie sesji. Wyniki zapiszą się w historii.</p>'+btn('start-add','+ Dodaj ćwiczenie','primary')+btn('start-free','Rozpocznij pusty trening')+'</div><div class="panel stack"><h2>Wybierz plan</h2>'+ (db.plans.length?db.plans.map(p=>btn('start-plan',esc(p.name)+' · '+p.items.length+' ćw.','choice','data-id="'+esc(p.id)+'"')).join(''):empty('Nie masz jeszcze planów.')+btn('nav','Utwórz plan','','data-id="plans"'))+'</div></div>'+
  '<div class="line"></div>'+recentSummary();
  const count=totalSets(d.items),done=d.items.reduce((n,i)=>n+i.sets.filter(s=>s.done).length,0);
@@ -393,7 +418,7 @@ function statsPage(){
  const week=db.history.filter(h=>h.date>=iso(monday)&&h.date<=today()),month=db.history.filter(h=>h.date.startsWith(today().slice(0,7))&&h.date<=today());
  const weeklySummary='<div class="grid trio">'+[['Ten tydzień',week.length+' tr.'],['Ten miesiąc',month.length+' tr.'],['Serie w miesiącu',month.reduce((n,h)=>n+totalSets(h.items),0)]].map(([l,v])=>'<div class="panel kpi"><span class="muted">'+l+'</span><div class="value">'+v+'</div></div>').join('')+'</div><div style="height:14px"></div>';
  const data=statsData(),max=Math.max(0,...data.map(r=>r.max)),last=data.at(-1),first=data[0],unit=stats.mode==='kg'?'kg':stats.mode==='hold'?'s':'powt.',chartData=data.slice(-15);
- return heading('Progres','Śledź rekordy i wyniki na podstawie zapisanych treningów.')+weeklySummary+
+ return heading('Progres','Śledź rekordy i wyniki na podstawie zapisanych treningów.')+trainingProgressCard(true)+weeklySummary+
  '<div class="panel stack"><div class="fields three"><label>Ćwiczenie<select data-stats="exercise">'+(choices.length?choices.map(([v,l])=>opt(v,l,stats.exercise)).join(''):opt('','Brak ćwiczeń',''))+'</select></label><label>Parametr<select data-stats="mode">'+opt('reps','Powtórzenia',stats.mode)+opt('hold','Czas izometrii',stats.mode)+opt('kg','Ciężar',stats.mode)+'</select></label><label>Okres<select data-stats="range">'+opt('all','Cała historia',stats.range)+opt('30','Ostatnie 30 dni',stats.range)+opt('90','Ostatnie 90 dni',stats.range)+'</select></label></div>'+
  (data.length?'<div class="grid trio">'+[['Rekord',max+' '+unit],['Ostatnio',last.max+' '+unit],['Zmiana',(last.max-first.max>0?'+':'')+(last.max-first.max).toFixed(2).replace(/\.?0+$/,'')+' '+unit]].map(([l,v])=>'<div class="panel kpi"><span class="muted">'+l+'</span><div class="value">'+esc(v)+'</div></div>').join('')+'</div><h2>Najlepsza seria w dniu</h2><div class="chart" role="img" aria-label="Wykres najlepszej serii w kolejnych dniach">'+chartData.map(r=>'<div class="barwrap"><b>'+r.max+'</b><div class="bar" style="height:'+Math.max(2,r.max/(max||1)*110)+'px"></div><span>'+r.date.slice(8)+'.'+r.date.slice(5,7)+'</span></div>').join('')+'</div><div class="scrolltable"><table><thead><tr><th>Data</th><th>Serie</th><th>Najlepszy wynik</th>'+(stats.mode==='kg'?'':'<th>Łącznie</th>')+'</tr></thead><tbody>'+data.slice().reverse().map(r=>'<tr><td>'+datePL(r.date)+'</td><td>'+r.sets+'</td><td>'+r.max+' '+unit+'</td>'+(stats.mode==='kg'?'':'<td>'+r.total+' '+unit+'</td>')+'</tr>').join('')+'</tbody></table></div>':empty('Brak wyników dla tego ćwiczenia, parametru i zakresu.'))+'</div>'
 }
@@ -468,6 +493,7 @@ async function finalizeWorkout(draft){
  const label=button?.textContent;
  if(button)button.textContent='Zapisywanie…';
  try{
+  const previousProgress=trainingProgress(db.history);
   const {record,next}=completedWorkout(draft);
   if(!owner){
    localStorage.setItem(KEY,JSON.stringify(next));
@@ -500,7 +526,10 @@ async function finalizeWorkout(draft){
    try{localStorage.removeItem(pendingKey(owner))}catch{}
    status('✓ Zapisano w chmurze');
   }
-  emom=null;go('history');toast(owner?'✓ Trening zapisany w chmurze.':'✓ Trening zapisany w tej przeglądarce.');
+  const progress=trainingProgress(db.history);
+  const earned=draft.editingId?0:progress.total-previousProgress.total;
+  const reward=earned>0?' · +'+earned+' XP'+(progress.level>previousProgress.level?' · Poziom '+progress.level:''):'';
+  emom=null;go('history');toast((owner?'✓ Trening zapisany w chmurze.':'✓ Trening zapisany w tej przeglądarce.')+reward);
  }catch{
   toast('Nie udało się zapisać treningu. Wciąż jest otwarty jako szkic.');
  }finally{
