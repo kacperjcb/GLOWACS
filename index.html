@@ -647,6 +647,7 @@ function updateTimer(){
  if(elapsed&&db.draft){const label=elapsedWorkoutLabel(db.draft);if(elapsed.textContent!==label)elapsed.textContent=label}
  if(emom&&emom.draft!==db.draft)emom=null;
  if(emom){
+  cancelRestAlarm();
   if(!document.hidden)advanceEmom();
   $('timer').classList.add('on');
   $('timerValue').textContent=clockText(emomLeft());
@@ -662,9 +663,17 @@ function updateTimer(){
   return;
  }
  $('timerAdd').hidden=false;$('timerDetails').hidden=true;
- const t=db.timer;if(!t){$('timer').classList.remove('on');timerNotified=false;return}
+ const t=db.timer;syncRestAlarm(t);
+ if(!t){$('timer').classList.remove('on');timerNotified=false;return}
  $('timer').classList.add('on');let left=timerRemaining();$('timerValue').textContent=clockText(left);$('timerLabel').textContent=left?t.label:'Koniec przerwy';$('timerToggle').textContent=t.paused?'Wznów':'Pauza';$('timerToggle').disabled=!left;
- if(left)timerNotified=false;else if(!timerNotified){timerNotified=true;playTimerSound();toast('Czas przerwy minął!');try{navigator.vibrate?.([180,80,180])}catch{}}
+ if(left)timerNotified=false;
+ else if(!timerNotified){
+  const scheduled=restAlarm?.start!==undefined&&restAlarm.context.currentTime>=restAlarm.start-.05;
+  if(document.hidden&&!scheduled)return;
+  timerNotified=true;
+  if(!scheduled){cancelRestAlarm();playTimerSound()}
+  toast('Czas przerwy minął!');try{navigator.vibrate?.([180,80,180])}catch{}
+ }
 }
 function autoRest(i,z){
  if(emom&&emom.draft===db.draft&&!emom.finished)return;
@@ -1185,7 +1194,7 @@ function loadTimerSound(){
   return {selected,custom};
  }catch{return {selected:'beep',custom:null}}
 }
-let timerSound=loadTimerSound(),audioContext,customAudio=null,playbackVersion=0;
+let timerSound=loadTimerSound(),audioContext,customAudio=null,playbackVersion=0,restAlarm=null;
 const bundledAudio=new Map(),playingSounds=new Set();
 const repeatCount=3,repeatGap=.24;
 function saveTimerSound(settings){
@@ -1241,32 +1250,33 @@ function getSoundBuffer(context,choice){
 async function prepareTimerSound(){
  if(timerSound.selected==='silent')return;
  const context=await readyAudio();
- if(context)try{await getSoundBuffer(context,timerSound)}catch{}
+ if(context){
+  syncRestAlarm(db.timer);
+  try{await getSoundBuffer(context,timerSound)}catch{}
+ }
 }
-function stopTimerSounds(){
- for(const source of playingSounds){
+function stopTimerSounds(sources=playingSounds){
+ for(const source of sources){
   try{source.stop()}catch{}
  }
- playingSounds.clear();
+ sources.clear();
 }
-function scheduleSound(source,start,stop){
- playingSounds.add(source);
- source.onended=()=>playingSounds.delete(source);
+function scheduleSound(source,start,stop,sources){
+ sources.add(source);
+ source.onended=()=>sources.delete(source);
  source.start(start);
  if(stop!==undefined)source.stop(stop);
 }
-function playSample(context,buffer){
- const start=context.currentTime+.015;
+function playSample(context,buffer,start=context.currentTime+.015,sources=playingSounds){
  for(let repeat=0;repeat<repeatCount;repeat++){
   const source=context.createBufferSource(),gain=context.createGain();
   gain.gain.value=.65;source.buffer=buffer;source.connect(gain);gain.connect(context.destination);
-  scheduleSound(source,start+repeat*(buffer.duration+repeatGap));
+  scheduleSound(source,start+repeat*(buffer.duration+repeatGap),undefined,sources);
  }
 }
-function playTonePattern(context,style){
+function playTonePattern(context,style,start=context.currentTime+.015,sources=playingSounds){
  const notes=sounds[style]?.notes||sounds.beep.notes;
  const noteSpacing=.17,patternSpacing=notes.length*noteSpacing+repeatGap;
- const start=context.currentTime+.015;
  for(let repeat=0;repeat<repeatCount;repeat++){
   for(const [index,frequency] of notes.entries()){
    const at=start+repeat*patternSpacing+index*noteSpacing;
@@ -1275,9 +1285,40 @@ function playTonePattern(context,style){
    gain.gain.setValueAtTime(.001,at);gain.gain.exponentialRampToValueAtTime(.13,at+.02);
    gain.gain.exponentialRampToValueAtTime(.001,at+.16);
    tone.connect(gain);gain.connect(context.destination);
-   scheduleSound(tone,at,at+noteSpacing);
+   scheduleSound(tone,at,at+noteSpacing,sources);
   }
  }
+}
+function cancelRestAlarm(){
+ if(!restAlarm)return;
+ stopTimerSounds(restAlarm.sources);
+ restAlarm=null;
+}
+function syncRestAlarm(timer){
+ const context=audioContext,choice=timerSound;
+ if(restAlarm&&(!timer||timer.paused||timer.end!==restAlarm.end||choice!==restAlarm.choice))cancelRestAlarm();
+ const remaining=(timer?.end-Date.now())/1000;
+ if(!timer||timer.paused||remaining<=0||context?.state!=='running'||choice.selected==='silent')return;
+ // Audio time can lag behind wall time if the system suspends the context.
+ if(restAlarm&&(restAlarm.start===undefined||document.hidden||Math.abs(restAlarm.start-context.currentTime-remaining)<.5))return;
+ cancelRestAlarm();
+ const alarm={end:timer.end,context,choice,sources:new Set()};
+ restAlarm=alarm;
+ queueRestAlarm(alarm);
+}
+async function queueRestAlarm(alarm){
+ const {context,choice,sources}=alarm;
+ let buffer;
+ try{buffer=await getSoundBuffer(context,choice)}catch{}
+ if(restAlarm!==alarm)return;
+ const remaining=(alarm.end-Date.now())/1000;
+ if(remaining<=0||context.state!=='running'){cancelRestAlarm();return}
+ const start=context.currentTime+Math.max(.015,remaining);
+ try{
+  if(buffer)playSample(context,buffer,start,sources);
+  else playTonePattern(context,choice.selected,start,sources);
+  alarm.start=start;
+ }catch{cancelRestAlarm()}
 }
 async function playTimerSound(preview=false){
  const choice=timerSound,version=++playbackVersion;
@@ -1385,6 +1426,7 @@ document.addEventListener('visibilitychange',()=>{
  if(document.hidden&&emom&&!emom.finished&&emom.paused===null){
   emom.paused=Math.max(1,emom.end-Date.now());
  }
+ if(!document.hidden){if(timerRemaining())prepareTimerSound();updateTimer()}
 });
 
 $('soundFile').addEventListener('change',event=>{
@@ -1396,6 +1438,7 @@ document.addEventListener('change',event=>{
  if(event.target.id==='timerSound'&&!saveTimerSound({...timerSound,selected:event.target.value})){
   event.target.value=timerSound.selected;
  }
+ if(event.target.id==='timerSound'&&timerRemaining())prepareTimerSound();
 });
 render();followPlan();restoreAccount();setInterval(updateTimer,250);
 if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('./sw.js').catch(e=>console.warn('Tryb offline niedostępny',e));
