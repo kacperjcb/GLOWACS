@@ -70,6 +70,14 @@ nav button{padding:9px 7px}.panel,.record,.stack{overflow-wrap:anywhere;min-widt
 .training-xp progress::-moz-progress-bar{background:var(--lime)}
 .exercise-facts{margin-top:5px;line-height:1.45;overflow-wrap:anywhere}
 .exercise-facts strong{color:var(--ink)}
+.rest-picker{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:end;gap:8px;width:min(100%,360px)}
+.rest-picker-unit{display:grid;gap:6px;min-width:0}
+.rest-picker-control{display:grid;grid-template-columns:minmax(0,1fr) 44px;gap:5px}
+.rest-picker-control input{text-align:center;font-size:clamp(20px,7vw,32px);font-weight:750;font-variant-numeric:tabular-nums;padding-inline:4px}
+.rest-picker-arrows{display:grid;gap:4px}
+.rest-picker-arrows button{padding:0;min-height:44px;font-size:12px}
+.rest-picker-colon{padding-bottom:30px;font-size:26px;font-weight:750;color:var(--muted)}
+.rest-picker-error{color:var(--red)}
 @media(max-width:420px){.timer{flex-wrap:wrap}.timer>.grow{flex-basis:100%}}
 </style>
 </head>
@@ -816,7 +824,7 @@ async function exportReport(format){
  else if(format==='xlsx'){download(xlsx(rows),name+'.xlsx');toast('Raport Excel gotowy')}
  else{const copied=await copyText(toTSV(rows));openModal('Google Sheets',(copied?'<p>Dane skopiowane. Otwórz nowy arkusz, wybierz komórkę A1 i wklej dane.</p>':'<p>Nie udało się skopiować danych. Pobierz CSV i zaimportuj go do Google Sheets.</p>')+'<a class="btn primary" href="https://sheets.google.com/create" target="_blank" rel="noopener noreferrer">Otwórz Google Sheets ↗</a>'+btn('csv','Pobierz CSV'))}
 }
-document.addEventListener('input',e=>{const el=e.target;if(el.id==='pickerSearch'){pickerLimit=30;pickerList(el.value)}else if(el.id==='librarySearch'){libraryLimit=40;librarySearch=el.value;applyLibraryFilters()}else if(el.dataset.field==='rest')el.setCustomValidity('');else if(el.matches('input:not([type=checkbox]),textarea')&&el.dataset.field)handleField(el)});
+document.addEventListener('input',e=>{const el=e.target;if(el.id==='pickerSearch'){pickerLimit=30;pickerList(el.value)}else if(el.id==='librarySearch'){libraryLimit=40;librarySearch=el.value;applyLibraryFilters()}else if(el.id==='restMinutes'||el.id==='restSeconds')showRestPickerError('');else if(el.dataset.field==='rest')el.setCustomValidity('');else if(el.matches('input:not([type=checkbox]),textarea')&&el.dataset.field)handleField(el)});
 document.addEventListener('change',e=>{
  const el=e.target;
  if(el.id==='exerciseCategory'){
@@ -911,9 +919,11 @@ document.addEventListener('click',async e=>{
  case 'custom-timer':timerSetup();break;
  case 'choose-rest':timerSetup('rest');break;
  case 'choose-emom':timerSetup('emom');break;
+ case 'step-rest-time':stepRestPicker(Number(b.dataset.delta));break;
  case 'start-custom-timer':{
-  const seconds=parseRestTime($('modalRestTime').value);
-  if(!seconds){toast('Podaj minuty lub czas w formacie min:s, np. 3:30.');return}
+  const seconds=readRestPicker();
+  if(seconds===null)return;
+  if(!seconds){showRestPickerError('Ustaw przerwę dłuższą niż zero.');return}
   closeModal();timerStart(seconds);
   break;
  }
@@ -936,6 +946,12 @@ document.addEventListener('click',async e=>{
 });
 $('overlay').addEventListener('click',e=>{if(e.target===$('overlay'))closeModal()});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('overlay').classList.contains('on'))closeModal();
+ if(e.target?.id==='restMinutes'||e.target?.id==='restSeconds'){
+  if(e.key==='ArrowUp'||e.key==='ArrowDown'){
+   e.preventDefault();stepRestPicker((e.key==='ArrowUp'?1:-1)*(e.target.id==='restMinutes'?60:5));return;
+  }
+  if(e.key==='Enter'){e.preventDefault();$('startRestPicker').click();return}
+ }
  if(e.key==='Tab'&&$('overlay').classList.contains('on')){const all=[...$('modal').querySelectorAll('button:not(:disabled),input,select,textarea,a[href]')];if(all.length&&e.shiftKey&&document.activeElement===all[0]){e.preventDefault();all.at(-1).focus()}else if(all.length&&!e.shiftKey&&document.activeElement===all.at(-1)){e.preventDefault();all[0].focus()}}
 });
 $('importFile').addEventListener('change',async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
@@ -1473,15 +1489,51 @@ let emom=null,timerMode='rest',emomSeconds=60;
 function pendingEmomSets(draft){
  return draft.items.flatMap(item=>item.sets.flatMap((set,index)=>set.done?[]:[{item,set,index}]));
 }
+function restPickerUnit(id,label,value,step,unit,maxLength){
+ return '<div class="rest-picker-unit"><label for="'+id+'">'+label+'</label><div class="rest-picker-control">'+
+  '<input id="'+id+'" inputmode="numeric" pattern="[0-9]*" maxlength="'+maxLength+'" value="'+value+'">'+
+  '<div class="rest-picker-arrows">'+btn('step-rest-time','▲','mini','data-delta="'+step+'" aria-label="Dodaj '+unit+'"')+
+  btn('step-rest-time','▼','mini','data-delta="'+(-step)+'" aria-label="Odejmij '+unit+'"')+'</div></div></div>';
+}
+function showRestPickerError(message){
+ const error=$('restPickerError');
+ if(!error)return;
+ error.textContent=message;
+ error.hidden=!message;
+}
+function readRestPicker(){
+ const minutes=$('restMinutes').value.trim(),seconds=$('restSeconds').value.trim();
+ if(!/^\d*$/.test(minutes)||!/^\d{0,2}$/.test(seconds)||Number(seconds)>59){
+  showRestPickerError('Wpisz pełne minuty i od 0 do 59 sekund.');
+  return null;
+ }
+ const total=Number(minutes)*60+Number(seconds);
+ if(total>maxRestSeconds){
+  showRestPickerError('Przerwa może trwać maksymalnie 24 godziny.');
+  return null;
+ }
+ return total;
+}
+function stepRestPicker(delta){
+ const current=readRestPicker();
+ if(current===null)return;
+ const total=Math.max(0,Math.min(maxRestSeconds,current+delta));
+ $('restMinutes').value=String(Math.floor(total/60));
+ $('restSeconds').value=String(total%60).padStart(2,'0');
+ showRestPickerError('');
+}
 function timerSetup(mode=timerMode){
  timerMode=mode;
  const intervalChoices=Array.from({length:10},(_,i)=>(i+1)*60);
  const tabs='<div class="row">'+btn('choose-rest','Przerwa',mode==='rest'?'primary mini':'mini')+
   btn('choose-emom','EMOM',mode==='emom'?'primary mini':'mini')+'</div>';
  if(mode==='rest'){
-  openModal('Timer',tabs+'<label>Czas przerwy (min:s)<input id="modalRestTime" inputmode="text" value="'+restTime(defaultRestSeconds)+'" placeholder="3:30" aria-describedby="restFormat"></label>'+
-   '<small id="restFormat">Wpisz np. 3:30 albo 6 dla sześciu minut.</small>'+
-   btn('start-custom-timer','Uruchom przerwę','primary'));
+  const [minutes,seconds]=restTime(defaultRestSeconds).split(':');
+  openModal('Timer',tabs+'<div class="rest-picker" role="group" aria-label="Czas przerwy">'+
+   restPickerUnit('restMinutes','Minuty',minutes,60,'minutę',4)+'<span class="rest-picker-colon" aria-hidden="true">:</span>'+
+   restPickerUnit('restSeconds','Sekundy',seconds,5,'5 sekund',2)+'</div>'+
+   '<p id="restPickerError" class="rest-picker-error" role="alert" hidden></p>'+
+   btn('start-custom-timer','Uruchom przerwę','primary','id="startRestPicker"'));
   return;
  }
  const count=db.draft?pendingEmomSets(db.draft).length:0;
