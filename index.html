@@ -70,13 +70,14 @@ nav button{padding:9px 7px}.panel,.record,.stack{overflow-wrap:anywhere;min-widt
 .training-xp progress::-moz-progress-bar{background:var(--lime)}
 .exercise-facts{margin-top:5px;line-height:1.45;overflow-wrap:anywhere}
 .exercise-facts strong{color:var(--ink)}
+@media(max-width:420px){.timer{flex-wrap:wrap}.timer>.grow{flex-basis:100%}}
 </style>
 </head>
 <body>
 <header class="shell top"><div class="brand"><div class="mark" aria-hidden="true">G</div><div><strong>GLOWACS <span style="color:var(--lime)">TRAINING</span></strong><small id="brandAlias" style="overflow-wrap:anywhere;max-width:38vw">Calisthenics logbook</small></div></div><div class="status" id="status"><b>●</b> Tryb gościa</div></header>
 <div class="navwrap"><div class="shell"><div class="mobile-menu" id="mobileMenu"><button type="button" id="menuToggle" data-a="toggle-menu" aria-expanded="false" aria-controls="nav"><span class="menu-icon" aria-hidden="true"><span></span><span></span><span></span></span> Menu</button><small id="menuPage" aria-hidden="true"></small></div><nav aria-label="Nawigacja" id="nav"></nav></div></div>
 <main class="shell" id="main"></main>
-<div class="timer" id="timer" role="region" aria-label="Timer treningu"><div class="grow"><small id="timerLabel">Przerwa</small><strong id="timerValue">00:00</strong><small id="timerDetails" hidden></small></div><button id="timerAdd" data-a="timer-add" class="mini">+15 s</button><button data-a="timer-toggle" class="mini" id="timerToggle">Pauza</button><button data-a="timer-stop" class="mini">Zakończ</button></div>
+<div class="timer" id="timer" role="region" aria-label="Timer treningu"><div class="grow"><small id="timerLabel">Przerwa</small><strong id="timerValue">0:00</strong><small id="timerDetails" hidden></small></div><button id="timerSubtract" data-a="timer-subtract" class="mini" aria-label="Skróć przerwę o 15 sekund">−15 s</button><button id="timerAdd" data-a="timer-add" class="mini" aria-label="Wydłuż przerwę o 15 sekund">+15 s</button><button data-a="timer-toggle" class="mini" id="timerToggle">Pauza</button><button data-a="timer-stop" class="mini">Zakończ</button></div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <div class="overlay" id="overlay" aria-hidden="true"><div class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle" id="modal"></div></div>
 <input type="file" id="soundFile" accept="audio/*,.wav,.mp3,.ogg,.m4a" hidden>
@@ -94,10 +95,11 @@ const today=()=>iso(new Date()), parseDate=s=>new Date(s+'T12:00:00');
 const validDate=s=>/^\d{4}-\d{2}-\d{2}$/.test(s||'')&&!isNaN(parseDate(s))&&iso(parseDate(s))===s;
 const datePL=s=>validDate(s)?parseDate(s).toLocaleDateString('pl-PL'):s;
 const cp=o=>JSON.parse(JSON.stringify(o));
-const defaultSet=mode=>({reps:mode==='hold'?0:8,seconds:mode==='hold'?10:0,weight:'',rest:90,superset:'',rir:'',rpe:'',tempo:'',done:false});
+const defaultRestSeconds=210,maxRestSeconds=24*60*60;
+const defaultSet=mode=>({reps:mode==='hold'?0:8,seconds:mode==='hold'?10:0,weight:'',rest:defaultRestSeconds,superset:'',rir:'',rpe:'',tempo:'',done:false});
 const arr=x=>Array.isArray(x)?x:[];
 const idOf=x=>typeof x==='string'&&x.length>0&&x.length<=200?x:uid();
-function cleanSet(s={},mode='reps'){return {reps:num(s.reps,mode==='hold'?0:8),seconds:num(s.seconds,mode==='hold'?10:0),weight:optnum(s.weight),rest:num(s.rest,90),superset:txt(s.superset).slice(0,12),rir:optnum(s.rir),rpe:optnum(s.rpe),tempo:txt(s.tempo).slice(0,40),done:!!s.done}}
+function cleanSet(s={},mode='reps'){return {reps:num(s.reps,mode==='hold'?0:8),seconds:num(s.seconds,mode==='hold'?10:0),weight:optnum(s.weight),rest:num(s.rest,defaultRestSeconds),superset:txt(s.superset).slice(0,12),rir:optnum(s.rir),rpe:optnum(s.rpe),tempo:txt(s.tempo).slice(0,40),done:!!s.done}}
 function videoUrl(value){
  const raw=String(value??'').trim();
  if(!raw||raw.length>2048)return '';
@@ -203,7 +205,16 @@ function begin(planId='',date=today(),history=null,scheduleId=''){
  if(db.draft&&(db.draft.items.length||db.draft.name||db.draft.editingId)){confirmBox('Zastąpić bieżący trening?','Niezapisany trening zostanie usunięty. Zapisane plany i historia pozostaną.',()=>startDraft(planId,date,history,scheduleId));return}
  startDraft(planId,date,history,scheduleId)
 }
-function go(t){closeMenu();if(t==='account'&&account&&resumePlan){sharedFocus=resumePlan;resumePlan='';t='discover'}if(t!=='discover'&&!resumePlan&&sharedFocus)clearSharedLink();if(tab==='team'&&t!=='team')team=[];if(tab==='roles'&&t!=='roles')roles=[];tab=t;render();window.scrollTo({top:0,behavior:'instant'})}
+function go(t){
+ closeMenu();
+ if(t==='account'&&account&&resumePlan){sharedFocus=resumePlan;resumePlan='';t='discover'}
+ if(t!=='discover'&&!resumePlan&&sharedFocus)clearSharedLink();
+ if(t==='android'&&location.hash!=='#android')history.replaceState(null,'','#android');
+ else if(t!=='android'&&location.hash==='#android')history.replaceState(null,'',location.pathname+location.search);
+ if(tab==='team'&&t!=='team')team=[];
+ if(tab==='roles'&&t!=='roles')roles=[];
+ tab=t;render();window.scrollTo({top:0,behavior:'instant'});
+}
 const guestNoticeKey='glowacs_guest_notice_hidden';
 let guestHidden=false;
 try{guestHidden=sessionStorage.getItem(guestNoticeKey)==='1'}catch{}
@@ -233,16 +244,22 @@ document.addEventListener('keydown',e=>{
 function render(){
  const expanded=new Set(Array.from($('main').querySelectorAll?.('details[data-session-details][open]')||[],details=>details.dataset.sessionDetails));
  $('brandAlias').textContent=account?displayAlias(account.name):'Calisthenics logbook';
- const nav=[['session','Trening'],['plans','Plany'],['discover','Odkrywaj'],['library','Ćwiczenia'],['history','Historia'],['calendar','Kalendarz'],['stats','Progres'],['ranking','Ranking XP'],['reports','Eksport'],['account','Konto']];
+ const nav=[['session','Trening'],['plans','Plany'],['discover','Odkrywaj'],['library','Ćwiczenia'],['history','Historia'],['calendar','Kalendarz'],['stats','Progres'],['ranking','Ranking XP'],['reports','Eksport'],['android','Android'],['account','Konto']];
  if(account)nav.push(['team',isCoach()?'Trener':'Zespół']);
  if(account?.role==='admin')nav.push(['roles','Role']);
  if(tab==='roles'&&account?.role!=='admin'||tab==='team'&&!account)tab='account';
  $('menuPage').textContent=nav.find(([id])=>id===tab)?.[1]||'';
  $('nav').innerHTML=nav.map(([id,n])=>'<button data-a="nav" data-id="'+id+'" '+(tab===id?'aria-current="page"':'')+'>'+n+'</button>').join('');
  if(restoringAccount){$('main').innerHTML='<div class="panel" role="status">Przywracanie sesji…</div>';return}
- $('main').innerHTML=guestNotice()+({session:()=>sessionPage(expanded),plans:plansPage,discover:sharedPage,library:libraryPage,history:historyPage,calendar:calendarPage,stats:statsPage,ranking:rankingPage,reports:reportPage,account:accountPage,team:teamPage,roles:rolePage})[tab]()+ (tab==='account'?timerSoundSettings():'')+'<div class="foot">Glowacs Training 3.0 · '+(account?'Konto online':'Tryb gościa')+'</div>';
+ $('main').innerHTML=(tab==='android'?'':guestNotice())+({session:()=>sessionPage(expanded),plans:plansPage,discover:sharedPage,library:libraryPage,history:historyPage,calendar:calendarPage,stats:statsPage,ranking:rankingPage,reports:reportPage,android:androidPage,account:accountPage,team:teamPage,roles:rolePage})[tab]()+ (tab==='account'?timerSoundSettings():'')+'<div class="foot">Glowacs Training 3.0 · '+(account?'Konto online':'Tryb gościa')+'</div>';
  if(tab==='ranking')loadRanking();
  updateTimer();
+}
+function androidPage(){
+ return heading('Glowacs na Androida','Aplikacja z systemowym alarmem przerwy. Wymaga Androida 7.1 lub nowszego.')+
+  '<section class="panel stack"><div class="row"><a class="btn primary" href="https://kacperjcb.github.io/GLOWACS/downloads/Glowacs-Android-1.0.4.zip" download>Pobierz Glowacs 1.0.4 (ZIP)</a>'+
+  '<a class="btn" href="https://kacperjcb.github.io/GLOWACS/downloads/Glowacs-Android-1.0.3.zip" download>Pobierz Glowacs 1.0.3 (ZIP)</a></div>'+
+  '<p class="muted">Rozpakuj ZIP, otwórz plik APK i po instalacji włącz dokładne alarmy oraz powiadomienia, jeśli telefon o nie poprosi.</p></section>';
 }
 function rankingPage(){
  return heading('Ranking XP','Top 15 użytkowników według punktów za regularność.',btn('ranking-refresh','Odśwież'))+
@@ -290,7 +307,7 @@ function setRow(i,s,k,context){
  return '<div class="set '+(active&&s.done?'done':'')+'"><div class="setmain"><span class="number">'+(k+1)+'</span>'+
  field(label,first,s[first],a,'number','min="0" step="1" inputmode="numeric"')+
  field('Ciężar kg','weight',s.weight,a,'number','min="0" step="0.25" inputmode="decimal" placeholder="—"')+
- field('Przerwa s','rest',s.rest,a,'number','min="0" step="1" inputmode="numeric"')+
+ field('Przerwa (min:s)','rest',restTime(s.rest),a,'text','inputmode="text" placeholder="3:30"')+
  btn('delete-set','×','mini danger',a+' aria-label="Usuń serię '+(k+1)+'"')+'</div>'+
  '<div class="row spread">'+(active?'<label class="row" style="color:var(--ink);font-size:13px"><input '+a+' data-field="done" type="checkbox" '+(s.done?'checked':'')+'> Wykonana</label>':'')+group+(active?btn('start-rest','▶ Przerwa','mini',a):'')+'</div>'+
  '<details class="setdetails"><summary>Superseria, RIR, RPE i tempo</summary><div class="morefields">'+field('Grupa','superset',s.superset,a,'text','maxlength="12" placeholder="np. A"')+field('RIR','rir',s.rir,a,'number','min="0" max="20" inputmode="numeric" placeholder="—"')+field('RPE','rpe',s.rpe,a,'number','min="0" max="10" step=".5" inputmode="decimal" placeholder="—"')+field('Tempo','tempo',s.tempo,a,'text','placeholder="3-1-1"')+'</div><small>Serie o tej samej grupie i numerze mogą tworzyć superserię.</small></details></div>'
@@ -311,7 +328,7 @@ function sessionSetOptions(item,set,index){
  return '<section class="set-options"><div class="row spread"><strong>Seria '+(index+1)+'</strong><div class="row">'+
   btn('start-rest','Uruchom przerwę','mini',a)+
   btn('delete-set','Usuń serię','mini danger',a+' aria-label="Usuń serię '+(index+1)+'"')+'</div></div>'+
-  '<div class="morefields">'+field('Przerwa (s)','rest',set.rest,a,'number','min="0" step="1" inputmode="numeric"')+
+  '<div class="morefields">'+field('Przerwa (min:s)','rest',restTime(set.rest),a,'text','inputmode="text" placeholder="3:30"')+
   field('Superseria','superset',set.superset,a,'text','maxlength="12" placeholder="np. A"')+
   field('RIR','rir',set.rir,a,'number','min="0" max="20" inputmode="numeric" placeholder="—"')+
   field('RPE','rpe',set.rpe,a,'number','min="0" max="10" step=".5" inputmode="decimal" placeholder="—"')+
@@ -575,6 +592,7 @@ async function finalizeWorkout(draft){
   const earned=draft.editingId?0:progress.total-previousProgress.total;
   const reward=earned>0?' · +'+earned+' XP'+(progress.level>previousProgress.level?' · Poziom '+progress.level:''):'';
   emom=null;go('history');toast((owner?'✓ Trening zapisany w chmurze.':'✓ Trening zapisany w tej przeglądarce.')+reward);
+  if(!draft.editingId)playTimerSound(false,finishSoundFile);
  }catch{
   toast('Nie udało się zapisać treningu. Wciąż jest otwarty jako szkic.');
  }finally{
@@ -630,6 +648,7 @@ async function confirmWorkoutSave(){
   return;
  }
  Object.assign(draft,{date,startedAt,endedAt});
+ if(!draft.editingId)prepareTimerSound();
  persist();
  closeModal();
  await finalizeWorkout(draft);
@@ -643,6 +662,25 @@ let timerNotified=false;
 function clockText(seconds){
  return String(Math.floor(seconds/60)).padStart(2,'0')+':'+String(seconds%60).padStart(2,'0');
 }
+function restTime(seconds){
+ return clockText(Math.max(0,Math.round(seconds))).replace(/^0(?=\d:)/,'');
+}
+function parseRestTime(value){
+ const parts=/^(\d+)(?::([0-5]?\d))?$/.exec(String(value).trim().replace(/\s*min\.?$/i,''));
+ if(!parts)return null;
+ const total=Number(parts[1])*60+Number(parts[2]||0);
+ return total<=maxRestSeconds?total:null;
+}
+function adjustRest(delta,now=Date.now()){
+ const timer=db.timer;
+ if(!timer)return;
+ const remaining=timer.paused?timer.paused*1000:Math.max(0,timer.end-now);
+ if(!remaining&&delta<0)return;
+ const next=Math.max(0,Math.min(maxRestSeconds*1000,remaining+delta*1000));
+ if(timer.paused&&next>0)timer.paused=next/1000;
+ else{timer.paused=0;timer.end=now+next}
+ persist();updateTimer();
+}
 function updateTimer(){
  const elapsed=$('workoutElapsed');
  if(elapsed&&db.draft){const label=elapsedWorkoutLabel(db.draft);if(elapsed.textContent!==label)elapsed.textContent=label}
@@ -651,22 +689,22 @@ function updateTimer(){
   cancelRestAlarm();
   advanceEmom();
   $('timer').classList.add('on');
-  $('timerValue').textContent=clockText(emomLeft());
+  $('timerValue').textContent=restTime(emomLeft());
   $('timerLabel').textContent=emom.finished?'EMOM zakończony':emom.paused!==null?'EMOM · pauza':'EMOM · do końca interwału';
   $('timerDetails').hidden=false;
   const target=emom.target;
   const setNumber=target.item.sets.indexOf(target.set)+1;
   $('timerDetails').textContent=emom.finished?'0 serii do wykonania':
    pendingEmomSets(emom.draft).length+' serii do wykonania'+(setNumber?' · '+target.item.name+' · seria '+setNumber:'');
-  $('timerAdd').hidden=true;
+  $('timerAdd').hidden=$('timerSubtract').hidden=true;
   $('timerToggle').textContent=emom.paused!==null?'Wznów':'Pauza';
   $('timerToggle').disabled=emom.finished;
   return;
  }
- $('timerAdd').hidden=false;$('timerDetails').hidden=true;
+ $('timerAdd').hidden=$('timerSubtract').hidden=false;$('timerDetails').hidden=true;
  const t=db.timer;syncRestAlarm(t);
  if(!t){$('timer').classList.remove('on');timerNotified=false;return}
- $('timer').classList.add('on');let left=timerRemaining();$('timerValue').textContent=clockText(left);$('timerLabel').textContent=left?t.label:'Koniec przerwy';$('timerToggle').textContent=t.paused?'Wznów':'Pauza';$('timerToggle').disabled=!left;
+ $('timer').classList.add('on');let left=timerRemaining();$('timerValue').textContent=restTime(left);$('timerLabel').textContent=left?t.label:'Koniec przerwy';$('timerToggle').textContent=t.paused?'Wznów':'Pauza';$('timerToggle').disabled=$('timerSubtract').disabled=!left;
  if(left)timerNotified=false;
  else if(!timerNotified){
   const scheduled=restAlarm?.start!==undefined&&restAlarm.context.currentTime>=restAlarm.start-.05;
@@ -728,7 +766,13 @@ function handleField(el){
  }
  if(set!==undefined){const s=i.sets[Number(set)];if(!s)return;
  if(field==='done'){s.done=value;persist();if(value)autoRest(i,Number(set));const done=db.draft.items.reduce((n,x)=>n+x.sets.filter(s=>s.done).length,0);if($('progress-count'))$('progress-count').textContent=done+' / '+totalSets(db.draft.items)+' wykonanych serii';el.closest('.set')?.classList.toggle('done',value);return}
- s[field]=['reps','rest','seconds'].includes(field)?num(value):['rir','rpe','weight'].includes(field)?optnum(value):value;persist();return
+ if(field==='rest'){
+  const seconds=parseRestTime(value);
+  el.setCustomValidity(seconds===null?'Podaj minuty lub czas w formacie min:s, np. 3:30.':'');
+  if(seconds===null){el.reportValidity();return}
+  s.rest=seconds;el.value=restTime(seconds);persist();return;
+ }
+ s[field]=['reps','seconds'].includes(field)?num(value):['rir','rpe','weight'].includes(field)?optnum(value):value;persist();return
  }
  i[field]=value;persist();if(field==='mode'){for(const s of i.sets){if(value==='hold'&&!s.seconds)s.seconds=10;if(value==='reps'&&!s.reps)s.reps=8}persist();render()}
 }
@@ -772,7 +816,7 @@ async function exportReport(format){
  else if(format==='xlsx'){download(xlsx(rows),name+'.xlsx');toast('Raport Excel gotowy')}
  else{const copied=await copyText(toTSV(rows));openModal('Google Sheets',(copied?'<p>Dane skopiowane. Otwórz nowy arkusz, wybierz komórkę A1 i wklej dane.</p>':'<p>Nie udało się skopiować danych. Pobierz CSV i zaimportuj go do Google Sheets.</p>')+'<a class="btn primary" href="https://sheets.google.com/create" target="_blank" rel="noopener noreferrer">Otwórz Google Sheets ↗</a>'+btn('csv','Pobierz CSV'))}
 }
-document.addEventListener('input',e=>{const el=e.target;if(el.id==='pickerSearch'){pickerLimit=30;pickerList(el.value)}else if(el.id==='librarySearch'){libraryLimit=40;librarySearch=el.value;applyLibraryFilters()}else if(el.matches('input:not([type=checkbox]),textarea')&&el.dataset.field)handleField(el)});
+document.addEventListener('input',e=>{const el=e.target;if(el.id==='pickerSearch'){pickerLimit=30;pickerList(el.value)}else if(el.id==='librarySearch'){libraryLimit=40;librarySearch=el.value;applyLibraryFilters()}else if(el.dataset.field==='rest')el.setCustomValidity('');else if(el.matches('input:not([type=checkbox]),textarea')&&el.dataset.field)handleField(el)});
 document.addEventListener('change',e=>{
  const el=e.target;
  if(el.id==='exerciseCategory'){
@@ -780,7 +824,7 @@ document.addEventListener('change',e=>{
   $('exerciseFilters').innerHTML=filterChoices();$('exerciseCategory').focus();applyLibraryFilters();return;
  }
  if(el.id==='exerciseLevel'){exerciseLevel=el.value;libraryLimit=40;applyLibraryFilters();return;}
- if(el.dataset.stats){stats[el.dataset.stats]=el.value;if(el.dataset.stats==='exercise')stats.mode=preferredMetric(el.value);render()}else if(el.dataset.report){report[el.dataset.report]=el.value;render()}else if(el.dataset.field&&(el.tagName==='SELECT'||el.type==='checkbox'||el.type==='date'))handleField(el)});
+ if(el.dataset.stats){stats[el.dataset.stats]=el.value;if(el.dataset.stats==='exercise')stats.mode=preferredMetric(el.value);render()}else if(el.dataset.report){report[el.dataset.report]=el.value;render()}else if(el.dataset.field&&(el.dataset.field==='rest'||el.tagName==='SELECT'||el.type==='checkbox'||el.type==='date'))handleField(el)});
 document.addEventListener('click',async e=>{
  const b=e.target.closest('[data-a]');if(!b)return;
  const a=b.dataset.a,id=b.dataset.id,c=b.dataset.context,date=b.dataset.date;
@@ -868,8 +912,8 @@ document.addEventListener('click',async e=>{
  case 'choose-rest':timerSetup('rest');break;
  case 'choose-emom':timerSetup('emom');break;
  case 'start-custom-timer':{
-  const seconds=Math.round(Number($('modalSeconds').value));
-  if(!Number.isFinite(seconds)||seconds<1||seconds>86400){toast('Podaj czas od 1 do 86400 sekund.');return}
+  const seconds=parseRestTime($('modalRestTime').value);
+  if(!seconds){toast('Podaj minuty lub czas w formacie min:s, np. 3:30.');return}
   closeModal();timerStart(seconds);
   break;
  }
@@ -881,7 +925,8 @@ document.addEventListener('click',async e=>{
  case 'sound-preview':await playTimerSound(true);break;
  case 'sound-add':prepareTimerSound();$('soundFile').click();break;
  case 'sound-remove':if(saveTimerSound({selected:timerSound.selected==='custom'?'beep':timerSound.selected,custom:null})){customAudio=null;render()}break;
- case 'timer-add':if(db.timer){if(db.timer.paused)db.timer.paused+=15;else db.timer.end=Math.max(Date.now(),db.timer.end)+15000;persist();updateTimer()}break;
+ case 'timer-add':adjustRest(15);break;
+ case 'timer-subtract':adjustRest(-15);break;
  case 'timer-toggle':if(emom){toggleEmom();break}if(db.timer&&timerRemaining()){if(db.timer.paused){prepareTimerSound();db.timer.end=Date.now()+db.timer.paused*1000;db.timer.paused=0}else db.timer.paused=timerRemaining();persist();updateTimer()}break;
  case 'timer-stop':if(emom){emom=null}else if(db.timer){db.timer=null;persist()}updateTimer();break;
  case 'close-modal':closeModal();break;
@@ -1237,6 +1282,7 @@ document.addEventListener('click',async e=>{
  finally{b.disabled=false}
 });
 function followPlan(){
+ if(location.hash==='#android'){sharedFocus='';go('android');return}
  const match=/^#plan=([0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12})$/i.exec(location.hash);
  if(match){sharedFocus=match[1];feedQuery='';go('discover')}
  else if(sharedFocus){sharedFocus='';if(tab==='discover')go('discover')}
@@ -1244,6 +1290,7 @@ function followPlan(){
 window.addEventListener('hashchange',followPlan);
 
 const soundKey='glowacs_timer_sound_v1';
+const finishSoundFile='./fg-kill-player.wav';
 const sounds={
  beep:{label:'Krótki sygnał',notes:[880]},
  double:{label:'Podwójny sygnał',notes:[740,980]},
@@ -1317,7 +1364,7 @@ async function prepareTimerSound(){
  const context=await readyAudio();
  if(context){
   syncRestAlarm(db.timer);
-  try{await getSoundBuffer(context,timerSound)}catch{}
+  await Promise.allSettled([getSoundBuffer(context,timerSound),loadBundledSound(context,finishSoundFile)]);
  }
 }
 function stopTimerSounds(sources=playingSounds){
@@ -1385,7 +1432,7 @@ async function queueRestAlarm(alarm){
   alarm.start=start;
  }catch{cancelRestAlarm()}
 }
-async function playTimerSound(preview=false){
+async function playTimerSound(preview=false,file){
  const choice=timerSound,version=++playbackVersion;
  stopTimerSounds();
  if(choice.selected==='silent'){if(preview)toast('Timer jest wyciszony.');return}
@@ -1393,7 +1440,7 @@ async function playTimerSound(preview=false){
   const context=await readyAudio();
   if(!context){if(preview)toast('Dźwięk jest niedostępny w tej przeglądarce.');return}
   let buffer;
-  try{buffer=await getSoundBuffer(context,choice)}
+  try{buffer=file?await loadBundledSound(context,file):await getSoundBuffer(context,choice)}
   catch{
    if(version!==playbackVersion)return;
    if(preview)toast('Nie udało się odtworzyć pliku. Zamiast niego usłyszysz krótki sygnał.');
@@ -1432,7 +1479,8 @@ function timerSetup(mode=timerMode){
  const tabs='<div class="row">'+btn('choose-rest','Przerwa',mode==='rest'?'primary mini':'mini')+
   btn('choose-emom','EMOM',mode==='emom'?'primary mini':'mini')+'</div>';
  if(mode==='rest'){
-  openModal('Timer',tabs+'<label>Czas w sekundach<input id="modalSeconds" type="number" min="1" max="86400" value="90" inputmode="numeric"></label>'+
+  openModal('Timer',tabs+'<label>Czas przerwy (min:s)<input id="modalRestTime" inputmode="text" value="'+restTime(defaultRestSeconds)+'" placeholder="3:30" aria-describedby="restFormat"></label>'+
+   '<small id="restFormat">Wpisz np. 3:30 albo 6 dla sześciu minut.</small>'+
    btn('start-custom-timer','Uruchom przerwę','primary'));
   return;
  }
@@ -1483,7 +1531,7 @@ function advanceEmom(now=Date.now()){
  }else emom.finished=true;
  if(changed)persist();
  syncSeriesCheckboxes();
- playTimerSound();
+ playTimerSound(false,emom.finished?finishSoundFile:undefined);
  if(emom.finished)toast('EMOM zakończony. Wszystkie serie są odhaczone.');
  return true;
 }
