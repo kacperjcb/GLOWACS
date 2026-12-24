@@ -1,6 +1,6 @@
 const PREFIX='glowacs3-'+self.registration.scope+'-';
-const CACHE=PREFIX+'11';
-const ASSETS=['./','./index.html','./team.js?v=sync1','./gym-exercises.js','./supabase-2.121.0.js','./config.js','./manifest.webmanifest','./icon-192.png','./icon-512.png','./fg-levelup.wav'];
+const CACHE=PREFIX+'12';
+const ASSETS=['./','./index.html','./team.js?v=sync1','./gym-exercises.js','./exercise-muscles.js','./supabase-2.121.0.js','./config.js','./manifest.webmanifest','./icon-192.png','./icon-512.png','./fg-levelup.wav'];
 self.addEventListener('install',event=>event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(ASSETS)).then(()=>self.skipWaiting())));
 self.addEventListener('activate',event=>event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith(PREFIX)&&k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));
 self.addEventListener('fetch',event=>{
