@@ -435,5 +435,13 @@ const gymExercises = [
   {"id":"gym-tate-press","name":"Tate Press","muscles":"Triceps","equipment":"Dumbbell","mode":"reps"},
   {"id":"gym-triceps-dip","name":"Triceps Dip","muscles":"Triceps","equipment":"Bodyweight","mode":"reps"},
   {"id":"gym-v-bar-triceps-pushdown","name":"V-Bar Triceps Pushdown","muscles":"Triceps","equipment":"Cable","mode":"reps"},
-  {"id":"gym-weighted-triceps-dip","name":"Weighted Triceps Dip","muscles":"Triceps","equipment":"Bodyweight + load","mode":"reps"}
+  {"id":"gym-weighted-triceps-dip","name":"Weighted Triceps Dip","muscles":"Triceps","equipment":"Bodyweight + load","mode":"reps"},
+  {"id":"gym-knee-push-up","name":"Knee Push-Up","group":"Pushups","muscles":"Chest","equipment":"Bodyweight","mode":"reps"},
+  {"id":"gym-wall-push-up","name":"Wall Push-Up","group":"Pushups","muscles":"Chest","equipment":"Wall","mode":"reps"},
+  {"id":"gym-band-assisted-pull-up","name":"Band-Assisted Pull-Up","group":"Pull-ups","muscles":"Back","equipment":"Pull-up bar + resistance band","mode":"reps"},
+  {"id":"gym-band-assisted-chin-up","name":"Band-Assisted Chin-Up","group":"Pull-ups","muscles":"Back","equipment":"Pull-up bar + resistance band","mode":"reps"},
+  {"id":"gym-band-assisted-dip","name":"Band-Assisted Dip","group":"Dips / OA Dips","muscles":"Triceps","equipment":"Parallel bars + resistance band","mode":"reps"},
+  {"id":"gym-bodyweight-step-up","name":"Bodyweight Step-Up","group":"Squats","muscles":"Quadriceps","equipment":"Box","mode":"reps"},
+  {"id":"gym-bodyweight-bulgarian-split-squat","name":"Bodyweight Bulgarian Split Squat","group":"Shrimp Squat","muscles":"Quadriceps","equipment":"Bench","mode":"reps"},
+  {"id":"gym-bodyweight-single-leg-romanian-deadlift","name":"Bodyweight Single-Leg Romanian Deadlift","muscles":"Hamstrings","equipment":"Bodyweight","mode":"reps"}
 ];
