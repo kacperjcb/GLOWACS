@@ -78,6 +78,7 @@ nav button{padding:9px 7px}.panel,.record,.stack{overflow-wrap:anywhere;min-widt
 .rest-picker-arrows button{padding:0;min-height:44px;font-size:12px}
 .rest-picker-colon{padding-bottom:30px;font-size:26px;font-weight:750;color:var(--muted)}
 .rest-picker-error{color:var(--red)}
+.rest-picker-title{display:block;color:var(--ink);font-weight:700;margin-bottom:6px}
 @media(max-width:420px){.timer{flex-wrap:wrap}.timer>.grow{flex-basis:100%}}
 </style>
 </head>
@@ -104,6 +105,7 @@ const validDate=s=>/^\d{4}-\d{2}-\d{2}$/.test(s||'')&&!isNaN(parseDate(s))&&iso(
 const datePL=s=>validDate(s)?parseDate(s).toLocaleDateString('pl-PL'):s;
 const cp=o=>JSON.parse(JSON.stringify(o));
 const defaultRestSeconds=210,maxRestSeconds=24*60*60;
+const exerciseRestSeconds=workout=>Math.min(maxRestSeconds,Math.round(num(workout?.restBetweenExercises,defaultRestSeconds)));
 const defaultSet=mode=>({reps:mode==='hold'?0:8,seconds:mode==='hold'?10:0,weight:'',rest:defaultRestSeconds,superset:'',rir:'',rpe:'',tempo:'',done:false});
 const arr=x=>Array.isArray(x)?x:[];
 const idOf=x=>typeof x==='string'&&x.length>0&&x.length<=200?x:uid();
@@ -152,9 +154,9 @@ function normalize(raw){
  if(!raw||!Array.isArray(raw.plans)||!Array.isArray(raw.exercises)||!Array.isArray(raw.history))throw Error('Plik nie zawiera prawidłowych danych Glowacs.');
  const exercises=raw.exercises.map(x=>({id:idOf(x.id),name:txt(x.name).trim()||'Ćwiczenie',desc:txt(x.desc),muscles:txt(x.muscles).trim().slice(0,200),mode:x.mode==='hold'?'hold':'reps'}));
  const plans=raw.plans.map(p=>({id:idOf(p.id),name:txt(p.name).trim()||'Plan',items:arr(p.items).map(i=>cleanItem(i,exercises))}));
- const history=raw.history.map(h=>({id:idOf(h.id),planId:txt(h.planId),name:txt(h.name)||'Trening',date:validDate(h.date)?h.date:today(),...workoutTimes(h),items:arr(h.items).map(i=>{let it=cleanItem(i,[]);if(!it.exerciseId){let e=exercises.find(e=>e.name.toLowerCase()===it.name.toLowerCase());it.exerciseId=e?.id||''}return it})}));
+ const history=raw.history.map(h=>({id:idOf(h.id),planId:txt(h.planId),name:txt(h.name)||'Trening',date:validDate(h.date)?h.date:today(),restBetweenExercises:exerciseRestSeconds(h),...workoutTimes(h),items:arr(h.items).map(i=>{let it=cleanItem(i,[]);if(!it.exerciseId){let e=exercises.find(e=>e.name.toLowerCase()===it.name.toLowerCase());it.exerciseId=e?.id||''}return it})}));
  const schedule=arr(raw.schedule).filter(s=>validDate(s.date)&&plans.some(p=>p.id===s.planId)).map(s=>({id:idOf(s.id),date:s.date,planId:s.planId}));
- let d=raw.draft, draft=d&&Array.isArray(d.items)?{id:idOf(d.id),planId:txt(d.planId),name:txt(d.name),date:validDate(d.date)?d.date:today(),editingId:txt(d.editingId),scheduleId:txt(d.scheduleId),...workoutTimes(d),items:d.items.map(i=>cleanItem(i,[]))}:null;
+ let d=raw.draft, draft=d&&Array.isArray(d.items)?{id:idOf(d.id),planId:txt(d.planId),name:txt(d.name),date:validDate(d.date)?d.date:today(),editingId:txt(d.editingId),scheduleId:txt(d.scheduleId),restBetweenExercises:exerciseRestSeconds(d),...workoutTimes(d),items:d.items.map(i=>cleanItem(i,[]))}:null;
  return {version:2,exercises,plans,history,schedule,draft,timer:raw.timer&&typeof raw.timer==='object'?{end:Number.isFinite(raw.timer.end)?raw.timer.end:0,paused:num(raw.timer.paused),label:txt(raw.timer.label)}:null};
 }
 // Timer uses epoch milliseconds and is normalized separately from exercise values.
@@ -195,6 +197,7 @@ function repeatFreeWorkout(workout){
  const start=()=>{
   db.draft={
    id:uid(),planId:'',name:workout.name,date:today(),editingId:'',scheduleId:'',startedAt:sessionNow(),endedAt:null,
+   restBetweenExercises:exerciseRestSeconds(workout),
    items:cp(workout.items).map(item=>({...item,id:uid(),sets:item.sets.map(set=>({...set,done:false}))}))
   };
   db.timer=null;
@@ -207,6 +210,7 @@ function repeatFreeWorkout(workout){
 }
 function startDraft(planId='',date=today(),history=null,scheduleId=''){
  const p=planBy(planId);db.draft=history?{id:uid(),planId:history.planId,name:history.name,date:history.date,...workoutTimes(history),items:cp(history.items),editingId:history.id,scheduleId:''}:{id:uid(),planId:p?.id||'',name:p?.name||'',date,startedAt:sessionNow(),endedAt:null,items:p?cp(p.items).map(i=>({...i,id:uid(),sets:i.sets.map(s=>({...s,done:false}))})):[],editingId:'',scheduleId};
+ db.draft.restBetweenExercises=exerciseRestSeconds(history);
  db.timer=null;persist();go('session');
 }
 function begin(planId='',date=today(),history=null,scheduleId=''){
@@ -336,7 +340,7 @@ function sessionSetOptions(item,set,index){
  return '<section class="set-options"><div class="row spread"><strong>Seria '+(index+1)+'</strong><div class="row">'+
   btn('start-rest','Uruchom przerwę','mini',a)+
   btn('delete-set','Usuń serię','mini danger',a+' aria-label="Usuń serię '+(index+1)+'"')+'</div></div>'+
-  '<div class="morefields">'+field('Przerwa (min:s)','rest',restTime(set.rest),a,'text','inputmode="text" placeholder="3:30"')+
+  restPicker(set.rest,'Przerwa po serii',a+' data-field="rest"')+'<div class="morefields">'+
   field('Superseria','superset',set.superset,a,'text','maxlength="12" placeholder="np. A"')+
   field('RIR','rir',set.rir,a,'number','min="0" max="20" inputmode="numeric" placeholder="—"')+
   field('RPE','rpe',set.rpe,a,'number','min="0" max="10" step=".5" inputmode="decimal" placeholder="—"')+
@@ -377,7 +381,7 @@ function sessionPage(expanded=new Set()){
   field('Data treningu','date',d.date,'data-context="draft-head"','date')+'</div>'+
   '<div class="row spread"><span class="tag" id="progress-count">'+done+' / '+count+' wykonanych serii</span>'+
   '<div class="workout-clock"><small>Czas treningu</small> <strong id="workoutElapsed">'+elapsedWorkoutLabel(d)+'</strong></div>'+
-  btn('custom-timer','Timer: przerwa / EMOM','mini')+'</div></div>'+
+  btn('custom-timer','Przerwa między ćwiczeniami / EMOM','mini')+'</div></div>'+
  '<div class="stack">'+d.items.map(i=>sessionExerciseCard(i,expanded)).join('')+(d.items.length?'':empty('Dodaj pierwsze ćwiczenie.'))+'</div>'+
  '<div class="row">'+btn('pick','+ Dodaj ćwiczenie','primary','data-context="draft"')+'</div>'
 }
@@ -539,7 +543,7 @@ function contextItem(el){const ctx=el.dataset.context;return (ctx==='draft'?db.d
 let finishingWorkout=false;
 function completedWorkout(draft,logbook=db){
  const record={id:draft.editingId||draft.id,planId:draft.planId,
-  name:draft.name.trim()||'Trening bez planu',date:draft.date,...workoutTimes(draft),items:cp(draft.items)};
+  name:draft.name.trim()||'Trening bez planu',date:draft.date,restBetweenExercises:exerciseRestSeconds(draft),...workoutTimes(draft),items:cp(draft.items)};
  const history=logbook.history.slice(),index=history.findIndex(entry=>entry.id===record.id);
  if(index>=0)history[index]=record;
  else history.push(record);
@@ -729,7 +733,10 @@ function autoRest(i,z){
  const group=db.draft.items.flatMap(j=>j.sets.map((set,k)=>({set,k}))).filter(x=>x.k===z&&x.set.superset.toUpperCase()===s.superset.toUpperCase());
  if(group.some(x=>!x.set.done)){toast('Superseria '+s.superset+' · kolejna seria');return}
  }
- timerStart(s.rest,i.name)
+ if(i.sets.some(set=>!set.done)){timerStart(s.rest,i.name);return}
+ if(db.draft.items.some(item=>item!==i&&item.sets.some(set=>!set.done))){
+  timerStart(exerciseRestSeconds(db.draft),'Przerwa między ćwiczeniami');
+ }
 }
 async function savePlanNow(id,b){
  const p=planBy(id),a=account;
@@ -824,9 +831,14 @@ async function exportReport(format){
  else if(format==='xlsx'){download(xlsx(rows),name+'.xlsx');toast('Raport Excel gotowy')}
  else{const copied=await copyText(toTSV(rows));openModal('Google Sheets',(copied?'<p>Dane skopiowane. Otwórz nowy arkusz, wybierz komórkę A1 i wklej dane.</p>':'<p>Nie udało się skopiować danych. Pobierz CSV i zaimportuj go do Google Sheets.</p>')+'<a class="btn primary" href="https://sheets.google.com/create" target="_blank" rel="noopener noreferrer">Otwórz Google Sheets ↗</a>'+btn('csv','Pobierz CSV'))}
 }
-document.addEventListener('input',e=>{const el=e.target;if(el.id==='pickerSearch'){pickerLimit=30;pickerList(el.value)}else if(el.id==='librarySearch'){libraryLimit=40;librarySearch=el.value;applyLibraryFilters()}else if(el.id==='restMinutes'||el.id==='restSeconds')showRestPickerError('');else if(el.dataset.field==='rest')el.setCustomValidity('');else if(el.matches('input:not([type=checkbox]),textarea')&&el.dataset.field)handleField(el)});
+document.addEventListener('input',e=>{
+ const el=e.target;
+ if(el.dataset.restPart){showRestPickerError(el.closest('[data-rest-picker]'),'');return}
+ if(el.id==='pickerSearch'){pickerLimit=30;pickerList(el.value)}else if(el.id==='librarySearch'){libraryLimit=40;librarySearch=el.value;applyLibraryFilters()}else if(el.dataset.field==='rest')el.setCustomValidity('');else if(el.matches('input:not([type=checkbox]),textarea')&&el.dataset.field)handleField(el)
+});
 document.addEventListener('change',e=>{
  const el=e.target;
+ if(el.dataset.restPart){saveRestPicker(el.closest('[data-rest-picker]'));return}
  if(el.id==='exerciseCategory'){
   exerciseCategory=el.value;exerciseLevel='';libraryLimit=40;
   $('exerciseFilters').innerHTML=filterChoices();$('exerciseCategory').focus();applyLibraryFilters();return;
@@ -919,12 +931,13 @@ document.addEventListener('click',async e=>{
  case 'custom-timer':timerSetup();break;
  case 'choose-rest':timerSetup('rest');break;
  case 'choose-emom':timerSetup('emom');break;
- case 'step-rest-time':stepRestPicker(Number(b.dataset.delta));break;
+ case 'step-rest-time':saveRestPicker(b.closest('[data-rest-picker]'),Number(b.dataset.delta));break;
  case 'start-custom-timer':{
-  const seconds=readRestPicker();
+  const picker=$('modal').querySelector('[data-rest-picker]');
+  const seconds=saveRestPicker(picker);
   if(seconds===null)return;
-  if(!seconds){showRestPickerError('Ustaw przerwę dłuższą niż zero.');return}
-  closeModal();timerStart(seconds);
+  if(!seconds){showRestPickerError(picker,'Ustaw przerwę dłuższą niż zero.');return}
+  closeModal();timerStart(seconds,'Przerwa między ćwiczeniami');
   break;
  }
  case 'start-emom':{
@@ -946,11 +959,17 @@ document.addEventListener('click',async e=>{
 });
 $('overlay').addEventListener('click',e=>{if(e.target===$('overlay'))closeModal()});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('overlay').classList.contains('on'))closeModal();
- if(e.target?.id==='restMinutes'||e.target?.id==='restSeconds'){
+ const restPart=e.target?.dataset?.restPart;
+ if(restPart){
+  const picker=e.target.closest('[data-rest-picker]');
   if(e.key==='ArrowUp'||e.key==='ArrowDown'){
-   e.preventDefault();stepRestPicker((e.key==='ArrowUp'?1:-1)*(e.target.id==='restMinutes'?60:5));return;
+   e.preventDefault();saveRestPicker(picker,(e.key==='ArrowUp'?1:-1)*(restPart==='minutes'?60:restStepSeconds));return;
   }
-  if(e.key==='Enter'){e.preventDefault();$('startRestPicker').click();return}
+  if(e.key==='Enter'){
+   e.preventDefault();
+   if(picker.dataset.context)saveRestPicker(picker);else $('startRestPicker').click();
+   return;
+  }
  }
  if(e.key==='Tab'&&$('overlay').classList.contains('on')){const all=[...$('modal').querySelectorAll('button:not(:disabled),input,select,textarea,a[href]')];if(all.length&&e.shiftKey&&document.activeElement===all[0]){e.preventDefault();all.at(-1).focus()}else if(all.length&&!e.shiftKey&&document.activeElement===all.at(-1)){e.preventDefault();all[0].focus()}}
 });
@@ -1489,51 +1508,61 @@ let emom=null,timerMode='rest',emomSeconds=60;
 function pendingEmomSets(draft){
  return draft.items.flatMap(item=>item.sets.flatMap((set,index)=>set.done?[]:[{item,set,index}]));
 }
-function restPickerUnit(id,label,value,step,unit,maxLength){
- return '<div class="rest-picker-unit"><label for="'+id+'">'+label+'</label><div class="rest-picker-control">'+
-  '<input id="'+id+'" inputmode="numeric" pattern="[0-9]*" maxlength="'+maxLength+'" value="'+value+'">'+
+const restStepSeconds=15;
+function restPickerUnit(part,label,value,step,unit,maxLength){
+ return '<div class="rest-picker-unit"><small>'+label+'</small><div class="rest-picker-control">'+
+  '<input data-rest-part="'+part+'" aria-label="'+label+'" inputmode="numeric" pattern="[0-9]*" maxlength="'+maxLength+'" value="'+value+'">'+
   '<div class="rest-picker-arrows">'+btn('step-rest-time','▲','mini','data-delta="'+step+'" aria-label="Dodaj '+unit+'"')+
   btn('step-rest-time','▼','mini','data-delta="'+(-step)+'" aria-label="Odejmij '+unit+'"')+'</div></div></div>';
 }
-function showRestPickerError(message){
- const error=$('restPickerError');
+function restPicker(value,label='',attributes=''){
+ const [minutes,seconds]=restTime(value).split(':');
+ return '<div data-rest-picker '+attributes+'>'+(label?'<small class="rest-picker-title">'+label+'</small>':'')+
+  '<div class="rest-picker" role="group" aria-label="'+(label||'Przerwa między ćwiczeniami')+'">'+
+  restPickerUnit('minutes','Minuty',minutes,60,'minutę',4)+'<span class="rest-picker-colon" aria-hidden="true">:</span>'+
+  restPickerUnit('seconds','Sekundy',seconds,restStepSeconds,restStepSeconds+' sekund',2)+'</div>'+
+  '<p data-rest-picker-error class="rest-picker-error" role="alert" hidden></p></div>';
+}
+function showRestPickerError(picker,message){
+ const error=picker?.querySelector('[data-rest-picker-error]');
  if(!error)return;
  error.textContent=message;
  error.hidden=!message;
 }
-function readRestPicker(){
- const minutes=$('restMinutes').value.trim(),seconds=$('restSeconds').value.trim();
+function saveRestPicker(picker,delta=0){
+ if(!picker)return null;
+ const minuteInput=picker.querySelector('[data-rest-part="minutes"]');
+ const secondInput=picker.querySelector('[data-rest-part="seconds"]');
+ const minutes=minuteInput.value.trim(),seconds=secondInput.value.trim();
  if(!/^\d*$/.test(minutes)||!/^\d{0,2}$/.test(seconds)||Number(seconds)>59){
-  showRestPickerError('Wpisz pełne minuty i od 0 do 59 sekund.');
+  showRestPickerError(picker,'Wpisz pełne minuty i od 0 do 59 sekund.');
   return null;
  }
- const total=Number(minutes)*60+Number(seconds);
- if(total>maxRestSeconds){
-  showRestPickerError('Przerwa może trwać maksymalnie 24 godziny.');
+ const current=Number(minutes)*60+Number(seconds);
+ if(current>maxRestSeconds){
+  showRestPickerError(picker,'Przerwa może trwać maksymalnie 24 godziny.');
   return null;
+ }
+ const total=Math.max(0,Math.min(maxRestSeconds,current+delta));
+ minuteInput.value=String(Math.floor(total/60));
+ secondInput.value=String(total%60).padStart(2,'0');
+ showRestPickerError(picker,'');
+ if(picker.dataset.context){
+  const set=contextItem(picker)?.sets[Number(picker.dataset.set)];
+  if(set&&set.rest!==total){set.rest=total;persist()}
+ }else if(db.draft&&modalState.restDraft===db.draft&&db.draft.restBetweenExercises!==total){
+  db.draft.restBetweenExercises=total;persist();
  }
  return total;
-}
-function stepRestPicker(delta){
- const current=readRestPicker();
- if(current===null)return;
- const total=Math.max(0,Math.min(maxRestSeconds,current+delta));
- $('restMinutes').value=String(Math.floor(total/60));
- $('restSeconds').value=String(total%60).padStart(2,'0');
- showRestPickerError('');
 }
 function timerSetup(mode=timerMode){
  timerMode=mode;
  const intervalChoices=Array.from({length:10},(_,i)=>(i+1)*60);
- const tabs='<div class="row">'+btn('choose-rest','Przerwa',mode==='rest'?'primary mini':'mini')+
+ const tabs='<div class="row">'+btn('choose-rest','Przerwa między ćwiczeniami',mode==='rest'?'primary mini':'mini')+
   btn('choose-emom','EMOM',mode==='emom'?'primary mini':'mini')+'</div>';
  if(mode==='rest'){
-  const [minutes,seconds]=restTime(defaultRestSeconds).split(':');
-  openModal('Timer',tabs+'<div class="rest-picker" role="group" aria-label="Czas przerwy">'+
-   restPickerUnit('restMinutes','Minuty',minutes,60,'minutę',4)+'<span class="rest-picker-colon" aria-hidden="true">:</span>'+
-   restPickerUnit('restSeconds','Sekundy',seconds,5,'5 sekund',2)+'</div>'+
-   '<p id="restPickerError" class="rest-picker-error" role="alert" hidden></p>'+
-   btn('start-custom-timer','Uruchom przerwę','primary','id="startRestPicker"'));
+  openModal('Timer',tabs+restPicker(exerciseRestSeconds(db.draft))+
+   btn('start-custom-timer','Uruchom przerwę','primary','id="startRestPicker"'),{restDraft:db.draft});
   return;
  }
  const count=db.draft?pendingEmomSets(db.draft).length:0;
