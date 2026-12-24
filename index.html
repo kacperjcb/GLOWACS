@@ -649,7 +649,7 @@ function updateTimer(){
  if(emom&&emom.draft!==db.draft)emom=null;
  if(emom){
   cancelRestAlarm();
-  if(!document.hidden)advanceEmom();
+  advanceEmom();
   $('timer').classList.add('on');
   $('timerValue').textContent=clockText(emomLeft());
   $('timerLabel').textContent=emom.finished?'EMOM zakończony':emom.paused!==null?'EMOM · pauza':'EMOM · do końca interwału';
@@ -1438,7 +1438,7 @@ function timerSetup(mode=timerMode){
  }
  const count=db.draft?pendingEmomSets(db.draft).length:0;
  openModal('Timer',tabs+'<label>Interwał EMOM<select id="modalEmom">'+intervalChoices.map(s=>opt(s,'Co '+(s/60)+' min',emomSeconds)).join('')+'</select></label>'+
-  '<small>Timer odhacza po jednej serii w kolejności treningu. Pozostałe serie: '+count+'. Po przejściu do innej karty timer zrobi pauzę.</small>'+
+  '<small>Timer odhacza po jednej serii w kolejności treningu. Pozostałe serie: '+count+'. Odliczanie trwa po zmianie karty.</small>'+
   (count?btn('start-emom','Uruchom EMOM','primary'):'<p>Dodaj co najmniej jedną niewykonaną serię.</p>'));
 }
 function beginEmom(seconds,now=Date.now()){
@@ -1467,15 +1467,21 @@ function advanceEmom(now=Date.now()){
  if(!emom||emom.finished||emom.paused!==null||now<emom.end)return false;
  const {draft,target}=emom;
  if(draft!==db.draft){emom=null;return false}
+ const interval=emom.seconds*1000;
+ // Background tabs can skip ticks. Keep the original boundaries and catch up in one pass.
+ const elapsedIntervals=Math.floor((now-emom.end)/interval)+1;
+ let changed=false;
  if(draft.items.includes(target.item)&&target.item.sets.includes(target.set)&&!target.set.done){
-  target.set.done=true;
-  persist();
+  target.set.done=true;changed=true;
  }
- const next=pendingEmomSets(draft)[0];
+ const pending=pendingEmomSets(draft);
+ for(const {set} of pending.slice(0,elapsedIntervals-1)){set.done=true;changed=true}
+ const next=pending[elapsedIntervals-1];
  if(next){
   emom.target=next;
-  emom.end=now+emom.seconds*1000;
+  emom.end+=elapsedIntervals*interval;
  }else emom.finished=true;
+ if(changed)persist();
  syncSeriesCheckboxes();
  playTimerSound();
  if(emom.finished)toast('EMOM zakończony. Wszystkie serie są odhaczone.');
@@ -1484,13 +1490,13 @@ function advanceEmom(now=Date.now()){
 function toggleEmom(now=Date.now()){
  if(!emom||emom.finished)return;
  if(emom.paused!==null){emom.end=now+emom.paused;emom.paused=null;prepareTimerSound()}
- else emom.paused=Math.max(0,emom.end-now);
+ else{
+  advanceEmom(now);
+  if(emom&&!emom.finished)emom.paused=emom.end-now;
+ }
  updateTimer();
 }
 document.addEventListener('visibilitychange',()=>{
- if(document.hidden&&emom&&!emom.finished&&emom.paused===null){
-  emom.paused=Math.max(1,emom.end-Date.now());
- }
  if(!document.hidden){if(timerRemaining())prepareTimerSound();updateTimer()}
 });
 
