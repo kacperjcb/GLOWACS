@@ -182,7 +182,10 @@ function elapsedWorkoutLabel(record){
 function normalize(raw){
  if(!raw||!Array.isArray(raw.plans)||!Array.isArray(raw.exercises)||!Array.isArray(raw.history))throw Error('Plik nie zawiera prawidłowych danych Glowacs.');
  const exercises=raw.exercises.map(x=>({id:idOf(x.id),name:txt(x.name).trim()||'Ćwiczenie',desc:txt(x.desc),muscles:txt(x.muscles).trim().slice(0,200),mode:x.mode==='hold'?'hold':'reps'}));
- const plans=raw.plans.map(p=>({id:idOf(p.id),name:txt(p.name).trim()||'Plan',items:arr(p.items).map(i=>cleanItem(i,exercises))}));
+ const plans=raw.plans.map(p=>({
+  id:idOf(p.id),name:txt(p.name).trim()||'Plan',items:arr(p.items).map(i=>cleanItem(i,exercises)),
+  ...(p.restBetweenExercises===undefined?{}:{restBetweenExercises:exerciseRestSeconds(p)})
+ }));
  const history=raw.history.map(h=>({id:idOf(h.id),planId:txt(h.planId),name:txt(h.name)||'Trening',date:validDate(h.date)?h.date:today(),restBetweenExercises:exerciseRestSeconds(h),...workoutTimes(h),items:arr(h.items).map(i=>{let it=cleanItem(i,[]);if(!it.exerciseId){let e=exercises.find(e=>e.name.toLowerCase()===it.name.toLowerCase());it.exerciseId=e?.id||''}return it})}));
  const schedule=arr(raw.schedule).filter(s=>validDate(s.date)&&plans.some(p=>p.id===s.planId)).map(s=>({id:idOf(s.id),date:s.date,planId:s.planId}));
  let d=raw.draft, draft=d&&Array.isArray(d.items)?{id:idOf(d.id),planId:txt(d.planId),name:txt(d.name),date:validDate(d.date)?d.date:today(),editingId:txt(d.editingId),scheduleId:txt(d.scheduleId),restBetweenExercises:exerciseRestSeconds(d),...workoutTimes(d),items:d.items.map(i=>cleanItem(i,[]))}:null;
@@ -221,13 +224,19 @@ const planBy=id=>db.plans.find(p=>p.id===id);
 const exBy=id=>combined().find(e=>e.id===id);
 const sortedHistory=()=>db.history.slice().sort((a,b)=>b.date.localeCompare(a.date)||db.history.indexOf(b)-db.history.indexOf(a));
 const totalSets=items=>items.reduce((n,i)=>n+i.sets.length,0);
+function copyWorkoutItems(items){
+ return items.map(item=>({...item,id:uid(),sets:item.sets.map(set=>({...set,done:false}))}));
+}
+function planFromWorkout(workout,name){
+ return {id:uid(),name,items:copyWorkoutItems(workout.items),restBetweenExercises:exerciseRestSeconds(workout)};
+}
 function repeatFreeWorkout(workout){
  if(!workout||workout.planId)return;
  const start=()=>{
   db.draft={
    id:uid(),planId:'',name:workout.name,date:today(),editingId:'',scheduleId:'',startedAt:sessionNow(),endedAt:null,
    restBetweenExercises:exerciseRestSeconds(workout),
-   items:cp(workout.items).map(item=>({...item,id:uid(),sets:item.sets.map(set=>({...set,done:false}))}))
+   items:copyWorkoutItems(workout.items)
   };
   db.timer=null;
   persist();
@@ -238,8 +247,8 @@ function repeatFreeWorkout(workout){
  }else start();
 }
 function startDraft(planId='',date=today(),history=null,scheduleId=''){
- const p=planBy(planId);db.draft=history?{id:uid(),planId:history.planId,name:history.name,date:history.date,...workoutTimes(history),items:cp(history.items),editingId:history.id,scheduleId:''}:{id:uid(),planId:p?.id||'',name:p?.name||'',date,startedAt:sessionNow(),endedAt:null,items:p?cp(p.items).map(i=>({...i,id:uid(),sets:i.sets.map(s=>({...s,done:false}))})):[],editingId:'',scheduleId};
- db.draft.restBetweenExercises=exerciseRestSeconds(history);
+ const p=planBy(planId);db.draft=history?{id:uid(),planId:history.planId,name:history.name,date:history.date,...workoutTimes(history),items:cp(history.items),editingId:history.id,scheduleId:''}:{id:uid(),planId:p?.id||'',name:p?.name||'',date,startedAt:sessionNow(),endedAt:null,items:p?copyWorkoutItems(p.items):[],editingId:'',scheduleId};
+ db.draft.restBetweenExercises=exerciseRestSeconds(history||p);
  db.timer=null;persist();go('session');
 }
 function begin(planId='',date=today(),history=null,scheduleId=''){
@@ -390,7 +399,8 @@ function sessionExerciseCard(item,expanded){
  return '<article class="exercise draft-exercise" data-reorder-row '+a+'><header class="row spread"><div class="grow"><h2 class="exname">'+esc(item.name)+'</h2>'+
   (previous?('<small>'+localeText('Ostatnio ·','Last time ·')+' ')+esc(previous)+'</small>':'')+'</div>'+exerciseOrderControls(item,'draft')+'</header>'+
   '<div class="draft-set-list">'+item.sets.map((set,index)=>sessionSet(item,set,index)).join('')+'</div>'+
-  '<div class="row">'+btn('add-set',localeText('+ Dodaj serię','+ Add set'),'mini',a)+'</div>'+
+  '<div class="row">'+btn('add-set',localeText('+ Dodaj serię','+ Add set'),'mini',a)+
+  btn('replace-exercise',localeText('Zastąp ćwiczenie','Replace exercise'),'mini ghost',a)+'</div>'+
   '<details class="quiet-details" data-session-details="'+esc(item.id)+'" '+(expanded.has(item.id)?'open':'')+'>'+
   ('<summary>'+localeText('Szczegóły ćwiczenia','Exercise details')+'</summary><div class="stack"><div class="fields">')+
   ('<label>'+localeText('Typ ćwiczenia','Exercise type')+'<select ')+a+' data-field="mode">'+opt('reps',localeText('Powtórzenia','Reps'),item.mode)+opt('hold',localeText('Izometria (sekundy)','Isometric hold (seconds)'),item.mode)+'</select></label>'+
@@ -412,6 +422,7 @@ function sessionPage(expanded=new Set()){
   d.editingId?localeText('Zapisz zmiany, aby zaktualizować wpis w Historii.','Save changes to update this entry in History.'):localeText('Szkic zapisuje się automatycznie. Użyj „Zapisz trening”, aby przenieść go do Historii.','Your draft saves automatically. Select “Save workout” to add it to History.'))+
   ('<div class="row workout-actions" aria-label="'+localeText('Zarządzanie treningiem','Workout controls')+'">')+
   btn('save-session',d.editingId?localeText('Zapisz zmiany','Save changes'):localeText('Zapisz trening','Save workout'),'primary')+
+  (d.items.length?btn('draft-to-plan',localeText('Zapisz jako nowy plan','Save as a new plan')):'')+
   btn('discard-session',d.editingId?localeText('Anuluj edycję','Cancel editing'):localeText('Porzuć trening','Discard workout'),'ghost danger')+
   '</div>'+
  '<div class="panel stack"><div class="fields">'+
@@ -560,22 +571,98 @@ function openModal(title,content,state={}){
 }
 function closeModal(){ $('overlay').classList.remove('on');$('overlay').setAttribute('aria-hidden','true');$('main').inert=false;$('nav').inert=false;$('mobileMenu').inert=false;document.body.style.overflow='';if(focusBefore?.isConnected)focusBefore.focus();modalState={} }
 function confirmBox(title,description,fn){openModal(title,'<p class="muted">'+esc(description)+'</p><div class="row">'+btn('confirm',localeText('Potwierdź','Confirm'),'primary')+btn('close-modal',localeText('Anuluj','Cancel'))+'</div>',{confirm:fn})}
-function promptName(title,value,fn){
- openModal(title,('<label>'+localeText('Nazwa','Name')+'<input id="modalName" maxlength="160" value="')+esc(value)+('" placeholder="'+localeText('np. Pull / Push','e.g. Pull / Push')+'"></label>')+btn('confirm-name',localeText('Zapisz','Save'),'primary'),{saveName:fn})
+function promptName(title,value,fn,description=''){
+ openModal(title,(description?'<p class="muted">'+esc(description)+'</p>':'')+
+  '<label>'+localeText('Nazwa','Name')+'<input id="modalName" maxlength="160" value="'+esc(value)+'" placeholder="'+localeText('np. Pull / Push','e.g. Pull / Push')+'"></label>'+
+  btn('confirm-name',localeText('Zapisz','Save'),'primary'),{saveName:fn})
+}
+function saveDraftAsPlan(){
+ const draft=db.draft;
+ if(finishingWorkout||!draft?.items.length)return;
+ const owner=account, name=draft.name.trim();
+ const suggestion=name&&planBy(draft.planId)?.name===name?name+localeText(' (kopia)',' (copy)'):name;
+ promptName(localeText('Zapisz jako nowy plan','Save as a new plan'),suggestion,async newName=>{
+  if(finishingWorkout||db.draft!==draft||account!==owner)return;
+  const plan=planFromWorkout(draft,newName);
+  db.plans.push(plan);
+  if(owner)persist();
+  const saved=await savePlanNow(plan.id);
+  if(!saved&&!owner&&account===owner&&db.draft===draft)db.plans=db.plans.filter(item=>item!==plan);
+ },localeText('Zapiszesz obecny układ, serie, ciężary i przerwy w zakładce Plany. Możesz dalej trenować.','Save the current exercises, sets, weights and rests under Plans. You can keep training.'));
 }
 function muscleField(value=''){return ('<label>'+localeText('Pracujące mięśnie (opcjonalnie)','Muscles worked (optional)')+'<input id="modalMuscles" maxlength="200" value="')+esc(value)+('" placeholder="'+localeText('np. klatka piersiowa, triceps','e.g. chest, triceps')+'"></label>')}
 function editExercise(e=null){openModal(e?localeText('Edytuj ćwiczenie','Edit exercise'):localeText('Nowe ćwiczenie','New exercise'),('<label>'+localeText('Nazwa','Name')+'<input id="modalName" maxlength="160" value="')+esc(e?.name||'')+('" placeholder="'+localeText('np. Podciąganie','e.g. Pull-up')+'"></label><label>'+localeText('Typ','Type')+'<select id="modalMode">')+opt('reps',localeText('Powtórzenia','Reps'),e?.mode||'reps')+opt('hold',localeText('Izometria (sekundy)','Isometric hold (seconds)'),e?.mode||'reps')+'</select></label>'+muscleField(e?.muscles)+('<label>'+localeText('Opis','Description')+'<textarea id="modalDesc" placeholder="'+localeText('Technika, wariant','Technique, variation')+'">')+esc(e?.desc||'')+'</textarea></label>'+btn('save-exercise',localeText('Zapisz ćwiczenie','Save exercise'),'primary'),{exercise:e})}
-function openPicker(context){pickerLimit=30;reloadCatalog();
+function openPicker(context,replacedItem=null){pickerLimit=30;reloadCatalog();
  if(context==='draft'&&!db.draft){startDraft()}
- openModal(localeText('Dodaj ćwiczenie','Add exercise'),'<p class="muted">'+(context==='draft'?localeText('Do bieżącego treningu','To your current workout'):(localeText('Do planu','To plan')+' ')+esc(planBy(context)?.name||''))+('</p><label>'+localeText('Wyszukaj lub wpisz nową nazwę','Search or enter a new name')+'<input id="pickerSearch" type="search" maxlength="160" placeholder="'+localeText('np. Front lever','e.g. Front lever')+'"></label><div class="stack" id="pickerList"></div>'),{context});pickerList('')
+ const title=replacedItem?localeText('Zastąp ćwiczenie','Replace exercise'):localeText('Dodaj ćwiczenie','Add exercise');
+ const description=replacedItem
+  ?localeText('Wybierz zamiennik dla','Choose a replacement for')+' '+esc(replacedItem.name)+'. '+localeText('Wykonane serie zostaną przy poprzednim ćwiczeniu. Ciężar zamiennika ustawisz od nowa.','Completed sets stay with the original exercise. Set a new weight for the replacement.')
+  :context==='draft'?localeText('Do bieżącego treningu','To your current workout'):localeText('Do planu','To plan')+' '+esc(planBy(context)?.name||'');
+ const searchLabel=replacedItem?localeText('Wyszukaj w bibliotece','Search the library'):localeText('Wyszukaj lub wpisz nową nazwę','Search or enter a new name');
+ openModal(title,'<p class="muted">'+description+'</p><label>'+searchLabel+'<input id="pickerSearch" type="search" maxlength="160" placeholder="'+
+  localeText('np. Front lever','e.g. Front lever')+'"></label><div class="stack" id="pickerList"></div>',
+  {context,replacedItem,draftId:replacedItem?db.draft.id:null});
+ pickerList('');
 }
-function pickerList(q){const name=q.trim(),matches=matchExercises(name);
- $('pickerList').innerHTML=matches.slice(0,pickerLimit).map(e=>btn('choose-exercise','<span class="grow">'+esc(exerciseView(e).name)+' <small>'+exerciseLabel(e)+'</small></span> +','choice','data-id="'+esc(e.id)+'"')).join('')+(matches.length>pickerLimit?btn('picker-more',localeText('Pokaż więcej (','Show more (')+(matches.length-pickerLimit)+')','mini'):'')+(account&&name.length>0&&name.length<=100?btn('new-pick',localeText('+ Utwórz i dodaj „','+ Create and add “')+esc(name)+'”','primary choice'):'')+(!matches.length?empty(account?localeText('Wpisz nazwę ćwiczenia lub dodaj nowe.','Enter an exercise name or add a new exercise.'):localeText('Brak wyników. Zaloguj się, aby dodać ćwiczenie.','No results. Sign in to add an exercise.')):'');
+function sameExercise(item,exercise){
+ return item.exerciseId===exercise.id||(item.mode===exercise.mode&&exerciseNameKey(item.name)===exerciseNameKey(exerciseView(exercise).name));
+}
+function pickerList(q){
+ const name=q.trim(),{replacedItem}=modalState;
+ const results=matchExercises(name),matches=replacedItem?results.filter(e=>!sameExercise(replacedItem,e)):results;
+ const choices=matches.slice(0,pickerLimit).map(e=>btn('choose-exercise',
+  '<span class="grow">'+esc(exerciseView(e).name)+' <small>'+exerciseLabel(e)+'</small></span>'+(replacedItem?'':' +'),
+  'choice','data-id="'+esc(e.id)+'"')).join('');
+ const more=matches.length>pickerLimit?btn('picker-more',localeText('Pokaż więcej (','Show more (')+(matches.length-pickerLimit)+')','mini'):'';
+ const create=!replacedItem&&account&&name.length>0&&name.length<=100
+  ?btn('new-pick',localeText('+ Utwórz i dodaj „','+ Create and add “')+esc(name)+'”','primary choice'):'';
+ const noResults=replacedItem?localeText('Brak innych pasujących ćwiczeń.','No other exercises match your search.'):
+  account?localeText('Wpisz nazwę ćwiczenia lub dodaj nowe.','Enter an exercise name or add a new exercise.'):
+  localeText('Brak wyników. Zaloguj się, aby dodać ćwiczenie.','No results. Sign in to add an exercise.');
+ $('pickerList').innerHTML=choices+more+create+(matches.length?'':empty(noResults));
+}
+function newExerciseItem(exercise,sets){
+ const view=exerciseView(exercise);
+ return {id:uid(),exerciseId:exercise.id,name:view.name,mode:exercise.mode,desc:view.desc,progression:'',sets};
 }
 function addToContext(e,context){
  const list=context==='draft'?db.draft?.items:planBy(context)?.items;if(!list){closeModal();toast(localeText('Nie znaleziono planu.','Plan not found.'));return}
- const view=exerciseView(e);
- list.push({id:uid(),exerciseId:e.id,name:view.name,mode:e.mode,desc:view.desc,progression:'',sets:Array.from({length:context==='draft'?1:3},()=>defaultSet(e.mode))});persist();closeModal();render();toast((localeText('Dodano','Added')+' ')+view.name);
+ const item=newExerciseItem(e,Array.from({length:context==='draft'?1:3},()=>defaultSet(e.mode)));
+ list.push(item);persist();closeModal();render();toast(localeText('Dodano','Added')+' '+item.name);
+}
+function replaceDraftExercise(exercise){
+ const {replacedItem,draftId}=modalState,draft=db.draft;
+ const index=draft?.id===draftId?draft.items.findIndex(item=>item.id===replacedItem?.id):-1;
+ if(finishingWorkout||index<0){
+  closeModal();
+  toast(localeText('Nie znaleziono ćwiczenia w bieżącym treningu.','The exercise was not found in the current workout.'));
+  return;
+ }
+ const original=draft.items[index];
+ if(sameExercise(original,exercise))return;
+ if(emom?.draft===draft)advanceEmom();
+ const completed=original.sets.filter(set=>set.done);
+ const pending=original.sets.filter(set=>!set.done);
+ const sets=pending.map(set=>({
+  ...defaultSet(exercise.mode),rest:set.rest,superset:completed.length?'':set.superset,
+  ...(exercise.mode===original.mode?{reps:set.reps,seconds:set.seconds,tempo:set.tempo}:{})
+ }));
+ const replacement=newExerciseItem(exercise,sets.length?sets:[defaultSet(exercise.mode)]);
+ if(completed.length){
+  original.sets=completed;
+  draft.items.splice(index+1,0,replacement);
+ }else{
+  replacement.id=original.id;
+  draft.items.splice(index,1,replacement);
+ }
+ if(emom?.draft===draft&&!emom.finished&&emom.target.item===original){
+  const targetIndex=pending.indexOf(emom.target.set);
+  emom.target=targetIndex<0?pendingEmomSets(draft)[0]:{item:replacement,set:replacement.sets[targetIndex],index:targetIndex};
+ }
+ const saved=persist();
+ closeModal();render();
+ $('main').querySelector?.('[data-item="'+CSS.escape(replacement.id)+'"] [data-a="replace-exercise"]')?.focus();
+ if(saved)toast(localeText('Wybrano ćwiczenie','Selected exercise')+' '+replacement.name);
 }
 function scheduleModal(planId='',date=calDay){if(!db.plans.length){toast(localeText('Najpierw utwórz plan treningowy.','Create a training plan first.'));go('plans');return}openModal(localeText('Zaplanuj trening','Schedule workout'),'<label>Plan<select id="modalPlan">'+db.plans.map(p=>opt(p.id,p.name,planId||db.plans[0].id)).join('')+('</select></label><label>'+localeText('Data','Date')+'<input id="modalDate" type="date" value="')+date+'"></label>'+btn('save-schedule',localeText('Zapisz w kalendarzu','Add to calendar'),'primary'))}
 function exerciseItems(context){return (context==='draft'?db.draft?.items:planBy(context)?.items)||[]}
@@ -828,10 +915,10 @@ function autoRest(i,z){
 }
 async function savePlanNow(id,b){
  const p=planBy(id),a=account;
- if(!p||b.disabled)return;
- const note=$('planSaved');
+ if(!p||b?.disabled)return;
+ const note=b?$('planSaved'):null;
  const tell=message=>{if(note&&note.isConnected)note.textContent=message;toast(message)};
- b.disabled=true;b.textContent=localeText('Zapisywanie…','Saving…');
+ if(b){b.disabled=true;b.textContent=localeText('Zapisywanie…','Saving…')}
  try{
   if(!a){
    if(!persist())return tell(localeText('Nie udało się zapisać planu w przeglądarce. Pobierz kopię JSON.','The plan could not be saved in this browser. Download a JSON backup.'));
@@ -845,9 +932,10 @@ async function savePlanNow(id,b){
    if(!ok||dirty||blocked)return tell(blocked?localeText('Konflikt wersji. Otwórz Konto, aby wybrać wersję.','Version conflict. Open Account to choose a version.'):localeText('Brak potwierdzenia zapisu w chmurze. Sprawdź połączenie i spróbuj ponownie.','Cloud save could not be confirmed. Check your connection and try again.'));
    tell(localeText('✓ Plan zapisany w chmurze.','✓ Plan saved to the cloud.'));
   }
-  if(b.isConnected)b.closest('.panel').querySelector('h2').textContent=p.name;
+  if(b?.isConnected)b.closest('.panel').querySelector('h2').textContent=p.name;
+  return true;
  }catch{tell(localeText('Brak potwierdzenia zapisu. Spróbuj ponownie.','Your save could not be confirmed. Try again.'))}
- finally{b.disabled=false;b.textContent=localeText('Zapisz plan','Save plan')}
+ finally{if(b){b.disabled=false;b.textContent=localeText('Zapisz plan','Save plan')}}
 }
 function handleField(el){
  if($('planSaved'))$('planSaved').textContent=localeText('Zmiany zapisują się automatycznie.','Changes save automatically.');
@@ -954,12 +1042,17 @@ document.addEventListener('click',async e=>{
  case 'start-scheduled':{const s=db.schedule.find(x=>x.id===id);if(s)begin(s.planId,s.date,null,s.id);break}
  case 'save-plan':await savePlanNow(id,b);break;
  case 'new-plan':promptName(localeText('Nowy plan','New plan'),'',name=>{const p={id:uid(),name,items:[]};db.plans.push(p);planOpen=p.id;persist();render()});break;
- case 'confirm-name':{const name=$('modalName').value.trim();if(!name){toast(localeText('Podaj nazwę.','Enter a name.'));return}const fn=modalState.saveName;closeModal();fn?.(name);break}
+ case 'confirm-name':{const name=$('modalName').value.trim();if(!name){toast(localeText('Podaj nazwę.','Enter a name.'));return}const fn=modalState.saveName;closeModal();await fn?.(name);break}
  case 'toggle-plan':planOpen=planOpen===id?'':id;render();break;
- case 'clone-plan':{let p=planBy(id);if(p){const clone={id:uid(),name:p.name+(' '+localeText('(kopia)','(copy)')),items:cp(p.items).map(i=>({...i,id:uid()}))};db.plans.push(clone);planOpen=clone.id;persist();render();toast(localeText('Plan skopiowany','Plan duplicated'))}break}
+ case 'clone-plan':{let p=planBy(id);if(p){const clone={...p,id:uid(),name:p.name+localeText(' (kopia)',' (copy)'),items:cp(p.items).map(i=>({...i,id:uid()}))};db.plans.push(clone);planOpen=clone.id;persist();render();toast(localeText('Plan skopiowany','Plan duplicated'))}break}
  case 'delete-plan':confirmBox(localeText('Usunąć plan?','Delete this plan?'),localeText('Plan oraz jego zaplanowane wystąpienia zostaną usunięte. Historia pozostanie.','The plan and its scheduled sessions will be deleted. Your workout history will be kept.'),()=>{db.plans=db.plans.filter(p=>p.id!==id);db.schedule=db.schedule.filter(s=>s.planId!==id);if(planOpen===id)planOpen='';persist();render()});break;
  case 'pick':openPicker(c);break;
- case 'choose-exercise':{const ex=exBy(id);if(ex)addToContext(ex,modalState.context);break}
+ case 'replace-exercise':{const item=contextItem(b);if(item)openPicker('draft',item);break}
+ case 'choose-exercise':{
+  const ex=exBy(id);
+  if(ex){if(modalState.replacedItem)replaceDraftExercise(ex);else addToContext(ex,modalState.context)}
+  break;
+ }
  case 'new-pick':publicForm($('pickerSearch').value.trim(),modalState.context);break;
  case 'new-exercise':publicForm();break;
  case 'library-more':libraryLimit+=40;applyLibraryFilters();break;
@@ -991,6 +1084,7 @@ document.addEventListener('click',async e=>{
  case 'delete-set':{const i=contextItem(b);if(i){i.sets.splice(Number(b.dataset.set),1);persist();render()}break}
  case 'delete-item':{const target=c==='draft'?db.draft:planBy(c);if(target){target.items=target.items.filter(i=>i.id!==b.dataset.item);persist();render()}break}
  case 'save-session':saveCompleted();break;
+ case 'draft-to-plan':saveDraftAsPlan();break;
  case 'confirm-workout-save':await confirmWorkoutSave();break;
  case 'discard-session':{
   if(finishingWorkout||!db.draft)break;
@@ -1004,7 +1098,7 @@ document.addEventListener('click',async e=>{
   const workout=db.history.find(h=>h.id===id);
   if(!workout?.items.length)break;
   promptName(localeText('Zapisz trening jako plan','Save workout as a plan'),workout.name,name=>{
-   const plan={id:uid(),name,items:cp(workout.items).map(item=>({...item,id:uid(),sets:item.sets.map(set=>({...set,done:false}))}))};
+   const plan=planFromWorkout(workout,name);
    db.plans.push(plan);persist();planOpen=plan.id;go('plans');
   });
   break;
