@@ -79,14 +79,20 @@ nav button{padding:9px 7px}.panel,.record,.stack{overflow-wrap:anywhere;min-widt
 .rest-picker-colon{padding-bottom:30px;font-size:26px;font-weight:750;color:var(--muted)}
 .rest-picker-error{color:var(--red)}
 .rest-picker-title{display:block;color:var(--ink);font-weight:700;margin-bottom:6px}
+.exercise-order{display:flex;align-items:center;gap:4px}
+.exercise-order button,.exercise-grip{min-width:36px;min-height:36px;padding:4px;display:grid;place-items:center}
+.exercise-grip{cursor:grab;color:var(--muted);touch-action:none;user-select:none;font-size:19px}
+[data-reorder-row].drop-target{outline:2px solid var(--lime);outline-offset:-2px}
+@media(pointer:coarse){.exercise-grip{display:none}.exercise-order button{min-width:44px;min-height:44px}}
 @media(max-width:420px){.timer{flex-wrap:wrap}.timer>.grow{flex-basis:100%}}
+.top-actions{display:flex;align-items:center;gap:8px;flex-shrink:0}.top-actions .status{max-width:clamp(72px,23vw,160px);overflow-wrap:anywhere}button.language-toggle{min-width:44px;min-height:44px}
 </style>
 </head>
 <body>
-<header class="shell top"><div class="brand"><div class="mark" aria-hidden="true">G</div><div><strong>GLOWACS <span style="color:var(--lime)">TRAINING</span></strong><small id="brandAlias" style="overflow-wrap:anywhere;max-width:38vw">Calisthenics logbook</small></div></div><div class="status" id="status"><b>●</b> Tryb gościa</div></header>
+<header class="shell top"><div class="brand"><div class="mark" aria-hidden="true">G</div><div><strong>GLOWACS <span style="color:var(--lime)">TRAINING</span></strong><small id="brandAlias" style="overflow-wrap:anywhere;max-width:38vw">Calisthenics logbook</small></div></div><div class="top-actions"><div class="status" id="status">Tryb gościa</div><button class="mini language-toggle" type="button" id="languageToggle" data-a="toggle-language" lang="en" aria-label="Switch to English">EN</button></div></header>
 <div class="navwrap"><div class="shell"><div class="mobile-menu" id="mobileMenu"><button type="button" id="menuToggle" data-a="toggle-menu" aria-expanded="false" aria-controls="nav"><span class="menu-icon" aria-hidden="true"><span></span><span></span><span></span></span> Menu</button><small id="menuPage" aria-hidden="true"></small></div><nav aria-label="Nawigacja" id="nav"></nav></div></div>
 <main class="shell" id="main"></main>
-<div class="timer" id="timer" role="region" aria-label="Timer treningu"><div class="grow"><small id="timerLabel">Przerwa</small><strong id="timerValue">0:00</strong><small id="timerDetails" hidden></small></div><button id="timerSubtract" data-a="timer-subtract" class="mini" aria-label="Skróć przerwę o 15 sekund">−15 s</button><button id="timerAdd" data-a="timer-add" class="mini" aria-label="Wydłuż przerwę o 15 sekund">+15 s</button><button data-a="timer-toggle" class="mini" id="timerToggle">Pauza</button><button data-a="timer-stop" class="mini">Zakończ</button></div>
+<div class="timer" id="timer" role="region" aria-label="Timer treningu"><div class="grow"><small id="timerLabel">Przerwa</small><strong id="timerValue">0:00</strong><small id="timerDetails" hidden></small></div><button id="timerSubtract" data-a="timer-subtract" class="mini" aria-label="Skróć przerwę o 15 sekund">−15 s</button><button id="timerAdd" data-a="timer-add" class="mini" aria-label="Wydłuż przerwę o 15 sekund">+15 s</button><button data-a="timer-toggle" class="mini" id="timerToggle">Pauza</button><button id="timerStop" data-a="timer-stop" class="mini">Zakończ</button></div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <div class="overlay" id="overlay" aria-hidden="true"><div class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle" id="modal"></div></div>
 <input type="file" id="soundFile" accept="audio/*,.wav,.mp3,.ogg,.m4a" hidden>
@@ -95,6 +101,29 @@ nav button{padding:9px 7px}.panel,.record,.stack{overflow-wrap:anywhere;min-widt
 <script>
 'use strict';
 const KEY='glowacs_training_v1', MAXNUM=1000000, $=id=>document.getElementById(id);
+const languageKey='glowacs_ui_language';
+let uiLanguage='pl';
+try{if(localStorage.getItem(languageKey)==='en')uiLanguage='en'}catch{}
+function localeText(polish,english){return uiLanguage==='en'?english:polish}
+function uiLocale(){return localeText('pl-PL','en-GB')}
+function toggleLanguage(){
+ uiLanguage=localeText('en','pl');
+ try{localStorage.setItem(languageKey,uiLanguage)}catch{}
+ render();
+}
+function updateLanguageChrome(){
+ if(document.documentElement)document.documentElement.lang=uiLanguage;
+ const toggle=$('languageToggle');
+ toggle.textContent=localeText('EN','PL');
+ toggle.setAttribute('lang',localeText('en','pl'));
+ toggle.setAttribute('aria-label',localeText('Switch to English','Przełącz na polski'));
+ $('nav').setAttribute('aria-label',localeText('Nawigacja','Navigation'));
+ $('timer').setAttribute('aria-label',localeText('Timer treningu','Workout timer'));
+ $('timerSubtract').setAttribute('aria-label',localeText('Skróć przerwę o 15 sekund','Subtract 15 seconds from rest'));
+ $('timerAdd').setAttribute('aria-label',localeText('Wydłuż przerwę o 15 sekund','Add 15 seconds to rest'));
+ $('timerStop').textContent=localeText('Zakończ','Stop');
+ updateAccountStatus();
+}
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const uid=()=>globalThis.crypto?.randomUUID?.()||Date.now().toString(36)+Math.random().toString(36).slice(2);
 const txt=v=>String(v??'').slice(0,10000), num=(v,d=0)=>v===''||v==null?d:Math.max(0,Math.min(MAXNUM,Number.isFinite(Number(v))?Number(v):d));
@@ -102,7 +131,7 @@ const optnum=v=>v===''||v==null?'':num(v);
 const iso=d=>[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');
 const today=()=>iso(new Date()), parseDate=s=>new Date(s+'T12:00:00');
 const validDate=s=>/^\d{4}-\d{2}-\d{2}$/.test(s||'')&&!isNaN(parseDate(s))&&iso(parseDate(s))===s;
-const datePL=s=>validDate(s)?parseDate(s).toLocaleDateString('pl-PL'):s;
+const datePL=s=>validDate(s)?parseDate(s).toLocaleDateString(uiLocale()):s;
 const cp=o=>JSON.parse(JSON.stringify(o));
 const defaultRestSeconds=210,maxRestSeconds=24*60*60;
 const exerciseRestSeconds=workout=>Math.min(maxRestSeconds,Math.round(num(workout?.restBetweenExercises,defaultRestSeconds)));
@@ -120,7 +149,7 @@ function videoUrl(value){
 }
 function videoLink(value){
  const url=videoUrl(value);
- return url?'<a class="btn mini" data-video-link href="'+esc(url)+'" target="_blank" rel="noopener noreferrer">Otwórz film ↗</a>':'';
+ return url?'<a class="btn mini" data-video-link href="'+esc(url)+('" target="_blank" rel="noopener noreferrer">'+localeText('Otwórz film ↗','Open video ↗')+'</a>'):'';
 }
 function cleanItem(i={},exercises=[]){let e=exercises.find(e=>e.id===i.exerciseId),mode=i.mode==='hold'||(!i.mode&&e?.mode==='hold')?'hold':'reps';return {id:idOf(i.id),exerciseId:txt(i.exerciseId||e?.id),name:txt(e?.name||i.name||'Ćwiczenie'),mode,desc:txt(i.desc),progression:txt(i.progression),video:videoUrl(i.video),sets:arr(i.sets).map(s=>cleanSet(s||{},mode))}}
 const sessionNow=()=>Math.floor(Date.now()/1000)*1000;
@@ -162,7 +191,7 @@ function normalize(raw){
 // Timer uses epoch milliseconds and is normalized separately from exercise values.
 function load(){try{const raw=JSON.parse(localStorage.getItem(KEY)||'null');if(!raw)return normalize({plans:[],history:[],exercises:[]});const d=normalize(raw);if(raw.timer&&Number.isFinite(raw.timer.end))d.timer={end:raw.timer.end,paused:num(raw.timer.paused),label:txt(raw.timer.label)};return d}catch(e){console.error(e);return normalize({plans:[],history:[],exercises:[]})}}
 let db=load(),tab='session',planOpen='',calDay=today(),calMonth=calDay.slice(0,7),report={from:today().slice(0,7)+'-01',to:today(),plan:'',exercise:'',source:'history'},stats={exercise:'',mode:'reps',range:'all'},modalState={},toastTimer,focusBefore;
-function persist(){if(account){changeCloud();return true}try{localStorage.setItem(KEY,JSON.stringify(db));$('status').innerHTML='<b>●</b> Tryb gościa';return true}catch(e){$('status').textContent='Błąd zapisu lokalnego';toast('Nie udało się zapisać danych. Pobierz kopię JSON.');return false}}
+function persist(){if(account){changeCloud();return true}try{localStorage.setItem(KEY,JSON.stringify(db));$('status').innerHTML=('<b>●</b> '+localeText('Tryb gościa','Guest mode'));return true}catch(e){$('status').textContent=localeText('Błąd zapisu lokalnego','Could not save on this device');toast(localeText('Nie udało się zapisać danych. Pobierz kopię JSON.','Your changes could not be saved. Download a JSON backup.'));return false}}
 function toast(s){$('toast').textContent=s;$('toast').classList.add('on');clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').classList.remove('on'),3500)}
 const xpPerTrainingDay=50;
 function trainingProgress(history){
@@ -178,10 +207,10 @@ function trainingProgress(history){
 }
 function trainingProgressCard(showRule=false){
  const {level,total,current,target}=trainingProgress(db.history);
- return '<section class="panel training-xp" aria-label="Poziom treningowy"><div class="row spread"><strong>Poziom '+level+'</strong><span>'+current+' / '+target+' XP</span></div>'+
- '<progress aria-label="Postęp do poziomu '+(level+1)+'" value="'+current+'" max="'+target+'"></progress>'+
- '<small>Łącznie '+total+' XP · Do następnego poziomu '+(target-current)+' XP</small>'+
- (showRule?'<small>'+xpPerTrainingDay+' XP za dzień z zapisanym treningiem. Kolejne sesje tego samego dnia nie zwiększają XP.</small>':'')+'</section>';
+ return ('<section class="panel training-xp" aria-label="'+localeText('Poziom treningowy','Training level')+'"><div class="row spread"><strong>'+localeText('Poziom','Level')+' ')+level+'</strong><span>'+current+' / '+target+' XP</span></div>'+
+ ('<progress aria-label="'+localeText('Postęp do poziomu','Progress to level')+' ')+(level+1)+'" value="'+current+'" max="'+target+'"></progress>'+
+ ('<small>'+localeText('Łącznie','Total')+' ')+total+(' '+localeText('XP · Do następnego poziomu','XP · To next level')+' ')+(target-current)+' XP</small>'+
+ (showRule?'<small>'+xpPerTrainingDay+(' '+localeText('XP za dzień z zapisanym treningiem. Kolejne sesje tego samego dnia nie zwiększają XP.','XP per day with a saved workout. Extra workouts on the same day do not earn more XP.')+'</small>'):'')+'</section>';
 }
 const btn=(a,t,cls='',attrs='')=>'<button type="button" class="'+cls+'" data-a="'+a+'" '+attrs+'>'+t+'</button>';
 const opt=(v,l,cur)=>'<option value="'+esc(v)+'" '+(String(v)===String(cur)?'selected':'')+'>'+esc(l)+'</option>';
@@ -205,7 +234,7 @@ function repeatFreeWorkout(workout){
   go('session');
  };
  if(db.draft&&(db.draft.items.length||db.draft.name||db.draft.editingId)){
-  confirmBox('Zastąpić bieżący trening?','Niezapisany trening zostanie zastąpiony kopią. Zapisana historia pozostanie.',start);
+  confirmBox(localeText('Zastąpić bieżący trening?','Replace the current workout?'),localeText('Niezapisany trening zostanie zastąpiony kopią. Zapisana historia pozostanie.','The copy will replace your unsaved workout. Your workout history will be kept.'),start);
  }else start();
 }
 function startDraft(planId='',date=today(),history=null,scheduleId=''){
@@ -214,7 +243,7 @@ function startDraft(planId='',date=today(),history=null,scheduleId=''){
  db.timer=null;persist();go('session');
 }
 function begin(planId='',date=today(),history=null,scheduleId=''){
- if(db.draft&&(db.draft.items.length||db.draft.name||db.draft.editingId)){confirmBox('Zastąpić bieżący trening?','Niezapisany trening zostanie usunięty. Zapisane plany i historia pozostaną.',()=>startDraft(planId,date,history,scheduleId));return}
+ if(db.draft&&(db.draft.items.length||db.draft.name||db.draft.editingId)){confirmBox(localeText('Zastąpić bieżący trening?','Replace the current workout?'),localeText('Niezapisany trening zostanie usunięty. Zapisane plany i historia pozostaną.','The unsaved workout will be deleted. Your saved plans and history will be kept.'),()=>startDraft(planId,date,history,scheduleId));return}
  startDraft(planId,date,history,scheduleId)
 }
 function go(t){
@@ -232,7 +261,7 @@ let guestHidden=false;
 try{guestHidden=sessionStorage.getItem(guestNoticeKey)==='1'}catch{}
 function guestNotice(){
  if(account||guestHidden||tab==='account')return '';
- return '<aside class="guest-info" aria-label="Zapisywanie w trybie gościa"><p>⚠️ Twoje treningi są zapisywane wyłącznie w tej przeglądarce. Załóż darmowe konto, aby synchronizować dane między urządzeniami i zabezpieczyć swoje postępy.</p><div class="row">'+btn('guest-signup','Załóż konto','primary mini')+btn('guest-hide','Kontynuuj jako gość','mini')+'</div></aside>';
+ return ('<aside class="guest-info" aria-label="'+localeText('Zapisywanie w trybie gościa','Saving in guest mode')+'"><p>'+localeText('⚠️ Twoje treningi są zapisywane wyłącznie w tej przeglądarce. Załóż darmowe konto, aby synchronizować dane między urządzeniami i zabezpieczyć swoje postępy.','⚠️ Guest workouts are saved only in this browser. Create a free account to sync your data across devices and keep your progress safe.')+'</p><div class="row">')+btn('guest-signup',localeText('Załóż konto','Create account'),'primary mini')+btn('guest-hide',localeText('Kontynuuj jako gość','Continue as guest'),'mini')+'</div></aside>';
 }
 function hideGuestNotice(){
  guestHidden=true;
@@ -254,32 +283,33 @@ document.addEventListener('keydown',e=>{
  }
 });
 function render(){
+ updateLanguageChrome();
  const expanded=new Set(Array.from($('main').querySelectorAll?.('details[data-session-details][open]')||[],details=>details.dataset.sessionDetails));
  $('brandAlias').textContent=account?displayAlias(account.name):'Calisthenics logbook';
- const nav=[['session','Trening'],['plans','Plany'],['discover','Odkrywaj'],['library','Ćwiczenia'],['history','Historia'],['calendar','Kalendarz'],['stats','Progres'],['ranking','Ranking XP'],['reports','Eksport'],['android','Android'],['account','Konto']];
- if(account)nav.push(['team',isCoach()?'Trener':'Zespół']);
- if(account?.role==='admin')nav.push(['roles','Role']);
+ const nav=[['session',localeText('Trening','Workout')],['plans',localeText('Plany','Plans')],['discover',localeText('Odkrywaj','Discover')],['library',localeText('Ćwiczenia','Exercises')],['history',localeText('Historia','History')],['calendar',localeText('Kalendarz','Calendar')],['stats',localeText('Progres','Progress')],['ranking',localeText('Ranking XP','XP Leaderboard')],['reports',localeText('Eksport','Export')],['android','Android'],['account',localeText('Konto','Account')]];
+ if(account)nav.push(['team',isCoach()?localeText('Trener','Coach'):localeText('Zespół','Team')]);
+ if(account?.role==='admin')nav.push(['roles',localeText('Role','Roles')]);
  if(tab==='roles'&&account?.role!=='admin'||tab==='team'&&!account)tab='account';
  $('menuPage').textContent=nav.find(([id])=>id===tab)?.[1]||'';
  $('nav').innerHTML=nav.map(([id,n])=>'<button data-a="nav" data-id="'+id+'" '+(tab===id?'aria-current="page"':'')+'>'+n+'</button>').join('');
- if(restoringAccount){$('main').innerHTML='<div class="panel" role="status">Przywracanie sesji…</div>';return}
- $('main').innerHTML=(tab==='android'?'':guestNotice())+({session:()=>sessionPage(expanded),plans:plansPage,discover:sharedPage,library:libraryPage,history:historyPage,calendar:calendarPage,stats:statsPage,ranking:rankingPage,reports:reportPage,android:androidPage,account:accountPage,team:teamPage,roles:rolePage})[tab]()+ (tab==='account'?timerSoundSettings():'')+'<div class="foot">Glowacs Training 3.0 · '+(account?'Konto online':'Tryb gościa')+'</div>';
+ if(restoringAccount){$('main').innerHTML=('<div class="panel" role="status">'+localeText('Przywracanie sesji…','Restoring session…')+'</div>');return}
+ $('main').innerHTML=(tab==='android'?'':guestNotice())+({session:()=>sessionPage(expanded),plans:plansPage,discover:sharedPage,library:libraryPage,history:historyPage,calendar:calendarPage,stats:statsPage,ranking:rankingPage,reports:reportPage,android:androidPage,account:accountPage,team:teamPage,roles:rolePage})[tab]()+ (tab==='account'?timerSoundSettings():'')+'<div class="foot">Glowacs Training 3.0 · '+(account?localeText('Konto online','Online account'):localeText('Tryb gościa','Guest mode'))+'</div>';
  if(tab==='ranking')loadRanking();
  updateTimer();
 }
 function androidPage(){
- return heading('Aplikacja Glowacs na Androida','Gotowa do instalacji! Wymaga Androida 7.1 lub nowszego.')+
-  '<section class="panel stack"><p><strong>Usłyszysz koniec przerwy nawet przy wyłączonym ekranie.</strong> Timer korzysta z alarmu systemowego Androida.</p>'+
-  '<div class="row"><a class="btn primary" href="https://kacperjcb.github.io/GLOWACS/downloads/Glowacs-Android-1.0.5.zip" download>Pobierz instalator Glowacs 1.0.5 (ZIP)</a></div>'+
-  '<p class="muted">Rozpakuj pobrany plik ZIP i otwórz instalator APK. Po instalacji zezwól Glowacs na dokładne alarmy i powiadomienia, jeśli telefon o to poprosi.</p></section>';
+ return heading(localeText('Aplikacja Glowacs na Androida','Glowacs for Android'),localeText('Gotowa do instalacji! Wymaga Androida 7.1 lub nowszego.','Ready to install! Requires Android 7.1 or later.'))+
+  ('<section class="panel stack"><p><strong>'+localeText('Usłyszysz koniec przerwy nawet przy wyłączonym ekranie.','Hear the end of your rest even with the screen off.')+'</strong> '+localeText('Timer korzysta z alarmu systemowego Androida.','The timer uses an Android system alarm.')+'</p>')+
+  ('<div class="row"><a class="btn primary" href="https://kacperjcb.github.io/GLOWACS/downloads/Glowacs-Android-1.0.5.zip" download>'+localeText('Pobierz instalator Glowacs 1.0.5 (ZIP)','Download Glowacs 1.0.5 (ZIP)')+'</a></div>')+
+  ('<p class="muted">'+localeText('Rozpakuj pobrany plik ZIP i otwórz instalator APK. Po instalacji zezwól Glowacs na dokładne alarmy i powiadomienia, jeśli telefon o to poprosi.','Extract the downloaded ZIP and open the APK installer. After installation, allow exact alarms and notifications if your phone asks.')+'</p></section>');
 }
 function rankingPage(){
- return heading('Ranking XP','Top 15 użytkowników według punktów za regularność.',btn('ranking-refresh','Odśwież'))+
- '<section class="panel stack" aria-label="Ranking użytkowników"><div id="xpRankingRows" aria-live="polite">Pobieranie rankingu…</div><div id="xpRankingParticipation"></div></section>';
+ return heading(localeText('Ranking XP','XP Leaderboard'),localeText('Top 15 użytkowników według punktów za regularność.','Top 15 users by XP earned for consistent training.'),btn('ranking-refresh',localeText('Odśwież','Refresh')))+
+ ('<section class="panel stack" aria-label="'+localeText('Ranking użytkowników','User leaderboard')+'"><div id="xpRankingRows" aria-live="polite">'+localeText('Pobieranie rankingu…','Loading the leaderboard…')+'</div><div id="xpRankingParticipation"></div></section>');
 }
 function rankingTable(rows){
- if(!rows.length)return empty('Brak wyników w rankingu.');
- return '<div class="scrolltable"><table aria-label="Top 15 według XP"><thead><tr><th scope="col">Miejsce</th><th scope="col">Pseudonim</th><th scope="col">Poziom</th><th scope="col">XP</th></tr></thead><tbody>'+
+ if(!rows.length)return empty(localeText('Brak wyników w rankingu.','There are no leaderboard entries yet.'));
+ return ('<div class="scrolltable"><table aria-label="'+localeText('Top 15 według XP','Top 15 by XP')+'"><thead><tr><th scope="col">'+localeText('Miejsce','Rank')+'</th><th scope="col">'+localeText('Pseudonim','Nickname')+'</th><th scope="col">'+localeText('Poziom','Level')+'</th><th scope="col">XP</th></tr></thead><tbody>')+
  rows.map((row,index)=>'<tr><td>'+(index+1)+'</td><th scope="row">'+esc(displayAlias(row.alias))+'</th><td>'+esc(row.level)+'</td><td>'+esc(row.xp)+'</td></tr>').join('')+'</tbody></table></div>';
 }
 let rankingRequest=0;
@@ -294,54 +324,62 @@ async function loadRanking(op='list',button){
   if(!current())return;
   $('xpRankingRows').innerHTML=rankingTable(rows);
   $('xpRankingParticipation').innerHTML=owner
-   ? '<div class="row spread"><small>'+(joined?'Bierzesz udział w rankingu.':'Dołącz, aby udostępnić swój pseudonim, poziom i XP.')+'</small>'+
-     btn(joined?'ranking-leave':'ranking-join',joined?'Opuść ranking':'Dołącz do rankingu',joined?'mini':'mini primary')+'</div>'
-   : '<div class="row spread"><small>Zaloguj się, aby dołączyć do rankingu.</small>'+btn('show-login','Zaloguj się','mini')+'</div>';
+   ? '<div class="row spread"><small>'+(joined?localeText('Bierzesz udział w rankingu.','You are on the leaderboard.'):localeText('Dołącz, aby udostępnić swój pseudonim, poziom i XP.','Join to share your nickname, level and XP.'))+'</small>'+
+     btn(joined?'ranking-leave':'ranking-join',joined?localeText('Opuść ranking','Leave leaderboard'):localeText('Dołącz do rankingu','Join leaderboard'),joined?'mini':'mini primary')+'</div>'
+   : ('<div class="row spread"><small>'+localeText('Zaloguj się, aby dołączyć do rankingu.','Sign in to join the leaderboard.')+'</small>')+btn('show-login',localeText('Zaloguj się','Sign in'),'mini')+'</div>';
  }catch{
   if(!current())return;
-  if(op==='list')$('xpRankingRows').textContent='Nie udało się pobrać rankingu. Spróbuj odświeżyć.';
-  else toast('Nie udało się zmienić udziału w rankingu. Spróbuj ponownie.');
+  if(op==='list')$('xpRankingRows').textContent=localeText('Nie udało się pobrać rankingu. Spróbuj odświeżyć.','The leaderboard could not be loaded. Try refreshing.');
+  else toast(localeText('Nie udało się zmienić udziału w rankingu. Spróbuj ponownie.','Your leaderboard participation could not be updated. Try again.'));
  }finally{if(button)button.disabled=false}
 }
-function prevFor(i){for(const h of sortedHistory()){if(h.id===db.draft?.editingId)continue;const match=h.items.find(x=>(i.exerciseId&&x.exerciseId===i.exerciseId)||x.name.toLowerCase()===i.name.toLowerCase());if(match&&match.sets.length)return datePL(h.date)+' · '+match.sets.map(s=>match.mode==='hold'?s.seconds+' s':s.reps+' powt.').join(' / ')}return ''}
+function prevFor(i){for(const h of sortedHistory()){if(h.id===db.draft?.editingId)continue;const match=h.items.find(x=>(i.exerciseId&&x.exerciseId===i.exerciseId)||x.name.toLowerCase()===i.name.toLowerCase());if(match&&match.sets.length)return datePL(h.date)+' · '+match.sets.map(s=>match.mode==='hold'?s.seconds+' s':s.reps+localeText(' powt.',' reps')).join(' / ')}return ''}
 function field(label,key,v,at,type='text',extra=''){return '<label>'+label+'<input '+at+' data-field="'+key+'" type="'+type+'" value="'+esc(v)+'" '+extra+'></label>'}
+function exerciseOrderControls(item,context){
+ const items=exerciseItems(context),position=items.indexOf(item);
+ if(items.length<2||position<0)return '';
+ const data=attrs(context,item.id);
+ return ('<div class="exercise-order"><span class="exercise-grip" draggable="true" data-exercise-grip aria-hidden="true" title="'+localeText('Przeciągnij, aby zmienić kolejność','Drag to reorder')+'">⠿</span>')+
+  btn('move-exercise','↑','mini',data+(' data-step="-1" aria-label="'+localeText('Przesuń ćwiczenie w górę','Move exercise up')+'" ')+(position===0?'disabled':''))+
+  btn('move-exercise','↓','mini',data+(' data-step="1" aria-label="'+localeText('Przesuń ćwiczenie w dół','Move exercise down')+'" ')+(position===items.length-1?'disabled':''))+'</div>';
+}
 function exerciseCard(i,context){
  const a=attrs(context,i.id), active=context==='draft', prev=active?prevFor(i):'';
- return '<article class="exercise"><div class="row spread"><div class="grow"><div class="exname">'+esc(i.name)+'</div>'+(prev?'<small>Ostatnio · '+esc(prev)+'</small>':'')+'</div>'+btn('delete-item','Usuń','mini danger',a)+'</div>'+
- '<div class="fields"><label>Typ ćwiczenia<select '+a+' data-field="mode">'+opt('reps','Powtórzenia',i.mode)+opt('hold','Izometria (sekundy)',i.mode)+'</select></label>'+field('Progresja / wariant','progression',i.progression,a,'text','placeholder="np. advanced tuck"')+'<label class="full">Notatki<textarea '+a+' data-field="desc" placeholder="Technika, wskazówki, uwagi">'+esc(i.desc)+'</textarea></label><div class="full">'+field('Link do filmu (opcjonalnie)','video',i.video,a,'url','maxlength="2048" placeholder="https://…"')+'<div class="row" data-video-preview>'+videoLink(i.video)+'</div></div></div>'+
+ return '<article class="exercise" data-reorder-row '+a+'><div class="row spread"><div class="grow"><div class="exname">'+esc(i.name)+'</div>'+(prev?('<small>'+localeText('Ostatnio ·','Last time ·')+' ')+esc(prev)+'</small>':'')+'</div>'+exerciseOrderControls(i,context)+btn('delete-item',localeText('Usuń','Delete'),'mini danger',a)+'</div>'+
+ ('<div class="fields"><label>'+localeText('Typ ćwiczenia','Exercise type')+'<select ')+a+' data-field="mode">'+opt('reps',localeText('Powtórzenia','Reps'),i.mode)+opt('hold',localeText('Izometria (sekundy)','Isometric hold (seconds)'),i.mode)+'</select></label>'+field(localeText('Progresja / wariant','Progression / variation'),'progression',i.progression,a,'text',('placeholder="'+localeText('np. advanced tuck','e.g. advanced tuck')+'"'))+('<label class="full">'+localeText('Notatki','Notes')+'<textarea ')+a+(' data-field="desc" placeholder="'+localeText('Technika, wskazówki, uwagi','Technique, cues, notes')+'">')+esc(i.desc)+'</textarea></label><div class="full">'+field(localeText('Link do filmu (opcjonalnie)','Video link (optional)'),'video',i.video,a,'url','maxlength="2048" placeholder="https://…"')+'<div class="row" data-video-preview>'+videoLink(i.video)+'</div></div></div>'+
  i.sets.map((s,k)=>setRow(i,s,k,context)).join('')+
- '<div class="row">'+btn('add-set','+ Dodaj serię','',a)+'</div></article>'
+ '<div class="row">'+btn('add-set',localeText('+ Dodaj serię','+ Add set'),'',a)+'</div></article>'
 }
 function setRow(i,s,k,context){
  const a=attrs(context,i.id)+' data-set="'+k+'"', active=context==='draft';
- const first=i.mode==='hold'?'seconds':'reps', label=i.mode==='hold'?'Czas (s)':'Powt.';
- const group=s.superset?'<span class="tag">Superseria '+esc(s.superset)+'</span>':'';
+ const first=i.mode==='hold'?'seconds':'reps', label=i.mode==='hold'?localeText('Czas (s)','Time (s)'):localeText('Powt.','Reps');
+ const group=s.superset?('<span class="tag">'+localeText('Superseria','Superset')+' ')+esc(s.superset)+'</span>':'';
  return '<div class="set '+(active&&s.done?'done':'')+'"><div class="setmain"><span class="number">'+(k+1)+'</span>'+
  field(label,first,s[first],a,'number','min="0" step="1" inputmode="numeric"')+
- field('Ciężar kg','weight',s.weight,a,'number','min="0" step="0.25" inputmode="decimal" placeholder="—"')+
- field('Przerwa (min:s)','rest',restTime(s.rest),a,'text','inputmode="text" placeholder="3:30"')+
- btn('delete-set','×','mini danger',a+' aria-label="Usuń serię '+(k+1)+'"')+'</div>'+
- '<div class="row spread">'+(active?'<label class="row" style="color:var(--ink);font-size:13px"><input '+a+' data-field="done" type="checkbox" '+(s.done?'checked':'')+'> Wykonana</label>':'')+group+(active?btn('start-rest','▶ Przerwa','mini',a):'')+'</div>'+
- '<details class="setdetails"><summary>Superseria, RIR, RPE i tempo</summary><div class="morefields">'+field('Grupa','superset',s.superset,a,'text','maxlength="12" placeholder="np. A"')+field('RIR','rir',s.rir,a,'number','min="0" max="20" inputmode="numeric" placeholder="—"')+field('RPE','rpe',s.rpe,a,'number','min="0" max="10" step=".5" inputmode="decimal" placeholder="—"')+field('Tempo','tempo',s.tempo,a,'text','placeholder="3-1-1"')+'</div><small>Serie o tej samej grupie i numerze mogą tworzyć superserię.</small></details></div>'
+ field(localeText('Ciężar kg','Weight (kg)'),'weight',s.weight,a,'number','min="0" step="0.25" inputmode="decimal" placeholder="—"')+
+ field(localeText('Przerwa (min:s)','Rest (min:s)'),'rest',restTime(s.rest),a,'text','inputmode="text" placeholder="3:30"')+
+ btn('delete-set','×','mini danger',a+(' aria-label="'+localeText('Usuń serię','Delete set')+' ')+(k+1)+'"')+'</div>'+
+ '<div class="row spread">'+(active?'<label class="row" style="color:var(--ink);font-size:13px"><input '+a+' data-field="done" type="checkbox" '+(s.done?'checked':'')+('> '+localeText('Wykonana','Completed')+'</label>'):'')+group+(active?btn('start-rest',localeText('▶ Przerwa','▶ Rest'),'mini',a):'')+'</div>'+
+ ('<details class="setdetails"><summary>'+localeText('Superseria, RIR, RPE i tempo','Superset, RIR, RPE and tempo')+'</summary><div class="morefields">')+field(localeText('Grupa','Group'),'superset',s.superset,a,'text',('maxlength="12" placeholder="'+localeText('np. A','e.g. A')+'"'))+field('RIR','rir',s.rir,a,'number','min="0" max="20" inputmode="numeric" placeholder="—"')+field('RPE','rpe',s.rpe,a,'number','min="0" max="10" step=".5" inputmode="decimal" placeholder="—"')+field('Tempo','tempo',s.tempo,a,'text','placeholder="3-1-1"')+('</div><small>'+localeText('Serie o tej samej grupie i numerze mogą tworzyć superserię.','Sets with the same group and set number can form a superset.')+'</small></details></div>')
 }
 function sessionSet(item,set,index){
  const a=attrs('draft',item.id)+' data-set="'+index+'"';
  const fieldName=item.mode==='hold'?'seconds':'reps';
- const label=item.mode==='hold'?'Czas (s)':'Powt.';
+ const label=item.mode==='hold'?localeText('Czas (s)','Time (s)'):localeText('Powt.','Reps');
  const inputAttrs='min="0" step="1" inputmode="numeric"';
  return '<div class="set draft-set '+(set.done?'done':'')+'">'+
-  '<span class="number" aria-label="Seria '+(index+1)+'">'+(index+1)+'</span>'+
+  ('<span class="number" aria-label="'+localeText('Seria','Set')+' ')+(index+1)+'">'+(index+1)+'</span>'+
   field(label,fieldName,set[fieldName],a,'number',inputAttrs)+
-  field('Ciężar (kg)','weight',set.weight,a,'number','min="0" step="0.25" inputmode="decimal" placeholder="—"')+
-  '<label class="done-check"><input '+a+' data-field="done" type="checkbox" aria-label="'+esc(item.name)+' · seria '+(index+1)+' wykonana" '+(set.done?'checked':'')+'>Gotowe</label></div>';
+  field(localeText('Ciężar (kg)','Weight (kg)'),'weight',set.weight,a,'number','min="0" step="0.25" inputmode="decimal" placeholder="—"')+
+  '<label class="done-check"><input '+a+' data-field="done" type="checkbox" aria-label="'+esc(item.name)+(' '+localeText('· seria','· set')+' ')+(index+1)+(' '+localeText('wykonana"','completed"')+' ')+(set.done?'checked':'')+('>'+localeText('Gotowe','Done')+'</label></div>');
 }
 function sessionSetOptions(item,set,index){
  const a=attrs('draft',item.id)+' data-set="'+index+'"';
- return '<section class="set-options"><div class="row spread"><strong>Seria '+(index+1)+'</strong><div class="row">'+
-  btn('start-rest','Uruchom przerwę','mini',a)+
-  btn('delete-set','Usuń serię','mini danger',a+' aria-label="Usuń serię '+(index+1)+'"')+'</div></div>'+
-  restPicker(set.rest,'Przerwa po serii',a+' data-field="rest"')+'<div class="morefields">'+
-  field('Superseria','superset',set.superset,a,'text','maxlength="12" placeholder="np. A"')+
+ return ('<section class="set-options"><div class="row spread"><strong>'+localeText('Seria','Set')+' ')+(index+1)+'</strong><div class="row">'+
+  btn('start-rest',localeText('Uruchom przerwę','Start rest'),'mini',a)+
+  btn('delete-set',localeText('Usuń serię','Delete set'),'mini danger',a+(' aria-label="'+localeText('Usuń serię','Delete set')+' ')+(index+1)+'"')+'</div></div>'+
+  restPicker(set.rest,localeText('Przerwa po serii','Rest after this set'),a+' data-field="rest"')+'<div class="morefields">'+
+  field(localeText('Superseria','Superset'),'superset',set.superset,a,'text',('maxlength="12" placeholder="'+localeText('np. A','e.g. A')+'"'))+
   field('RIR','rir',set.rir,a,'number','min="0" max="20" inputmode="numeric" placeholder="—"')+
   field('RPE','rpe',set.rpe,a,'number','min="0" max="10" step=".5" inputmode="decimal" placeholder="—"')+
   field('Tempo','tempo',set.tempo,a,'text','placeholder="3-1-1"')+'</div></section>';
@@ -349,67 +387,67 @@ function sessionSetOptions(item,set,index){
 function sessionExerciseCard(item,expanded){
  const a=attrs('draft',item.id);
  const previous=prevFor(item);
- return '<article class="exercise draft-exercise"><header><h2 class="exname">'+esc(item.name)+'</h2>'+
-  (previous?'<small>Ostatnio · '+esc(previous)+'</small>':'')+'</header>'+
+ return '<article class="exercise draft-exercise" data-reorder-row '+a+'><header class="row spread"><div class="grow"><h2 class="exname">'+esc(item.name)+'</h2>'+
+  (previous?('<small>'+localeText('Ostatnio ·','Last time ·')+' ')+esc(previous)+'</small>':'')+'</div>'+exerciseOrderControls(item,'draft')+'</header>'+
   '<div class="draft-set-list">'+item.sets.map((set,index)=>sessionSet(item,set,index)).join('')+'</div>'+
-  '<div class="row">'+btn('add-set','+ Dodaj serię','mini',a)+'</div>'+
+  '<div class="row">'+btn('add-set',localeText('+ Dodaj serię','+ Add set'),'mini',a)+'</div>'+
   '<details class="quiet-details" data-session-details="'+esc(item.id)+'" '+(expanded.has(item.id)?'open':'')+'>'+
-  '<summary>Szczegóły ćwiczenia</summary><div class="stack"><div class="fields">'+
-  '<label>Typ ćwiczenia<select '+a+' data-field="mode">'+opt('reps','Powtórzenia',item.mode)+opt('hold','Izometria (sekundy)',item.mode)+'</select></label>'+
-  field('Progresja / wariant','progression',item.progression,a,'text','placeholder="np. advanced tuck"')+
-  '<label class="full">Notatki<textarea '+a+' data-field="desc">'+esc(item.desc)+'</textarea></label>'+
-  '<div class="full">'+field('Link do filmu (opcjonalnie)','video',item.video,a,'url','maxlength="2048" placeholder="https://…"')+
+  ('<summary>'+localeText('Szczegóły ćwiczenia','Exercise details')+'</summary><div class="stack"><div class="fields">')+
+  ('<label>'+localeText('Typ ćwiczenia','Exercise type')+'<select ')+a+' data-field="mode">'+opt('reps',localeText('Powtórzenia','Reps'),item.mode)+opt('hold',localeText('Izometria (sekundy)','Isometric hold (seconds)'),item.mode)+'</select></label>'+
+  field(localeText('Progresja / wariant','Progression / variation'),'progression',item.progression,a,'text',('placeholder="'+localeText('np. advanced tuck','e.g. advanced tuck')+'"'))+
+  ('<label class="full">'+localeText('Notatki','Notes')+'<textarea ')+a+' data-field="desc">'+esc(item.desc)+'</textarea></label>'+
+  '<div class="full">'+field(localeText('Link do filmu (opcjonalnie)','Video link (optional)'),'video',item.video,a,'url','maxlength="2048" placeholder="https://…"')+
   '<div class="row" data-video-preview>'+videoLink(item.video)+'</div></div></div>'+
   item.sets.map((set,index)=>sessionSetOptions(item,set,index)).join('')+
-  (item.sets.length?'<small>Serie o tej samej grupie i numerze mogą tworzyć superserię.</small>':'')+
-  '<div>'+btn('delete-item','Usuń ćwiczenie','mini danger',a)+'</div></div></details></article>';
+  (item.sets.length?('<small>'+localeText('Serie o tej samej grupie i numerze mogą tworzyć superserię.','Sets with the same group and set number can form a superset.')+'</small>'):'')+
+  '<div>'+btn('delete-item',localeText('Usuń ćwiczenie','Delete exercise'),'mini danger',a)+'</div></div></details></article>';
 }
 function sessionPage(expanded=new Set()){
  const d=db.draft;
- if(!d)return heading('Trening','Zacznij nową sesję lub skorzystaj z zapisanego planu.')+trainingProgressCard()+
- '<div class="grid"><div class="panel stack"><h2>Trening bez planu</h2><p class="muted">Dobierz ćwiczenia w trakcie sesji. Wyniki zapiszą się w historii.</p>'+btn('start-add','+ Dodaj ćwiczenie','primary')+btn('start-free','Rozpocznij pusty trening')+'</div><div class="panel stack"><h2>Wybierz plan</h2>'+ (db.plans.length?db.plans.map(p=>btn('start-plan',esc(p.name)+' · '+p.items.length+' ćw.','choice','data-id="'+esc(p.id)+'"')).join(''):empty('Nie masz jeszcze planów.')+btn('nav','Utwórz plan','','data-id="plans"'))+'</div></div>'+
+ if(!d)return heading(localeText('Trening','Workout'),localeText('Zacznij nową sesję lub skorzystaj z zapisanego planu.','Start a new session or use a saved plan.'))+trainingProgressCard()+
+ ('<div class="grid"><div class="panel stack"><h2>'+localeText('Trening bez planu','Free workout')+'</h2><p class="muted">'+localeText('Dobierz ćwiczenia w trakcie sesji. Wyniki zapiszą się w historii.','Add exercises as you train. Your results will be saved in your history.')+'</p>')+btn('start-add',localeText('+ Dodaj ćwiczenie','+ Add exercise'),'primary')+btn('start-free',localeText('Rozpocznij pusty trening','Start an empty workout'))+('</div><div class="panel stack"><h2>'+localeText('Wybierz plan','Choose a plan')+'</h2>')+ (db.plans.length?db.plans.map(p=>btn('start-plan',esc(p.name)+' · '+p.items.length+(' '+localeText('ćw.','exercises')),'choice','data-id="'+esc(p.id)+'"')).join(''):empty(localeText('Nie masz jeszcze planów.','You do not have any plans yet.'))+btn('nav',localeText('Utwórz plan','Create a plan'),'','data-id="plans"'))+'</div></div>'+
  '<div class="line"></div>'+recentSummary();
  const count=totalSets(d.items),done=d.items.reduce((n,i)=>n+i.sets.filter(s=>s.done).length,0);
- return heading(d.editingId?'Edytuj trening':'Aktywny trening',
-  d.editingId?'Zapisz zmiany, aby zaktualizować wpis w Historii.':'Szkic zapisuje się automatycznie. Użyj „Zapisz trening”, aby przenieść go do Historii.')+
-  '<div class="row workout-actions" aria-label="Zarządzanie treningiem">'+
-  btn('save-session',d.editingId?'Zapisz zmiany':'Zapisz trening','primary')+
-  btn('discard-session',d.editingId?'Anuluj edycję':'Porzuć trening','ghost danger')+
+ return heading(d.editingId?localeText('Edytuj trening','Edit workout'):localeText('Aktywny trening','Active workout'),
+  d.editingId?localeText('Zapisz zmiany, aby zaktualizować wpis w Historii.','Save changes to update this entry in History.'):localeText('Szkic zapisuje się automatycznie. Użyj „Zapisz trening”, aby przenieść go do Historii.','Your draft saves automatically. Select “Save workout” to add it to History.'))+
+  ('<div class="row workout-actions" aria-label="'+localeText('Zarządzanie treningiem','Workout controls')+'">')+
+  btn('save-session',d.editingId?localeText('Zapisz zmiany','Save changes'):localeText('Zapisz trening','Save workout'),'primary')+
+  btn('discard-session',d.editingId?localeText('Anuluj edycję','Cancel editing'):localeText('Porzuć trening','Discard workout'),'ghost danger')+
   '</div>'+
  '<div class="panel stack"><div class="fields">'+
-  field('Nazwa treningu','name',d.name,'data-context="draft-head"','text','placeholder="np. Pull"')+
-  field('Data treningu','date',d.date,'data-context="draft-head"','date')+'</div>'+
-  '<div class="row spread"><span class="tag" id="progress-count">'+done+' / '+count+' wykonanych serii</span>'+
-  '<div class="workout-clock"><small>Czas treningu</small> <strong id="workoutElapsed">'+elapsedWorkoutLabel(d)+'</strong></div>'+
-  btn('custom-timer','Przerwa między ćwiczeniami / EMOM','mini')+'</div></div>'+
- '<div class="stack">'+d.items.map(i=>sessionExerciseCard(i,expanded)).join('')+(d.items.length?'':empty('Dodaj pierwsze ćwiczenie.'))+'</div>'+
- '<div class="row">'+btn('pick','+ Dodaj ćwiczenie','primary','data-context="draft"')+'</div>'
+  field(localeText('Nazwa treningu','Workout name'),'name',d.name,'data-context="draft-head"','text',('placeholder="'+localeText('np. Pull','e.g. Pull')+'"'))+
+  field(localeText('Data treningu','Workout date'),'date',d.date,'data-context="draft-head"','date')+'</div>'+
+  '<div class="row spread"><span class="tag" id="progress-count">'+done+' / '+count+(' '+localeText('wykonanych serii','sets completed')+'</span>')+
+  ('<div class="workout-clock"><small>'+localeText('Czas treningu','Workout time')+'</small> <strong id="workoutElapsed">')+elapsedWorkoutLabel(d)+'</strong></div>'+
+  btn('custom-timer',localeText('Przerwa między ćwiczeniami / EMOM','Rest between exercises / EMOM'),'mini')+'</div></div>'+
+ '<div class="stack">'+d.items.map(i=>sessionExerciseCard(i,expanded)).join('')+(d.items.length?'':empty(localeText('Dodaj pierwsze ćwiczenie.','Add your first exercise.')))+'</div>'+
+ '<div class="row">'+btn('pick',localeText('+ Dodaj ćwiczenie','+ Add exercise'),'primary','data-context="draft"')+'</div>'
 }
-function recentSummary(){return '<div class="panel"><h2>Ostatni trening</h2>'+(sortedHistory()[0]?historyCard(sortedHistory()[0],true):empty('Twoje ukończone treningi pojawią się tutaj.'))+'</div>'}
+function recentSummary(){return ('<div class="panel"><h2>'+localeText('Ostatni trening','Last workout')+'</h2>')+(sortedHistory()[0]?historyCard(sortedHistory()[0],true):empty(localeText('Twoje ukończone treningi pojawią się tutaj.','Your completed workouts will appear here.')))+'</div>'}
 function planCard(plan){
  const open=planOpen===plan.id;
  const id='data-id="'+esc(plan.id)+'"';
  const edit=open?
-  field('Nazwa planu','name',plan.name,'data-context="plan-head" '+id)+
+  field(localeText('Nazwa planu','Plan name'),'name',plan.name,'data-context="plan-head" '+id)+
   plan.items.map(item=>exerciseCard(item,plan.id)).join('')+
-  '<div class="row spread">'+btn('pick','+ Dodaj ćwiczenie','','data-context="'+esc(plan.id)+'"')+
-  btn('save-plan','Zapisz plan','primary',id)+'</div><small role="status" id="planSaved">Zmiany zapisują się automatycznie.</small>':
-  '<small>'+esc(plan.items.map(item=>item.name).join(' · ')||'Brak ćwiczeń')+'</small>';
- const actions='<details class="plan-actions"><summary aria-label="Opcje planu '+esc(plan.name)+'">⋯</summary>'+
+  '<div class="row spread">'+btn('pick',localeText('+ Dodaj ćwiczenie','+ Add exercise'),'','data-context="'+esc(plan.id)+'"')+
+  btn('save-plan',localeText('Zapisz plan','Save plan'),'primary',id)+('</div><small role="status" id="planSaved">'+localeText('Zmiany zapisują się automatycznie.','Changes save automatically.')+'</small>'):
+  '<small>'+esc(plan.items.map(item=>item.name).join(' · ')||localeText('Brak ćwiczeń','No exercises'))+'</small>';
+ const actions=('<details class="plan-actions"><summary aria-label="'+localeText('Opcje planu','Plan options')+' ')+esc(plan.name)+'">⋯</summary>'+
   '<div class="plan-action-list">'+
-  btn('schedule-plan','Zaplanuj','mini',id)+btn('clone-plan','Kopiuj','mini',id)+
-  (account?socialBtn('share','Udostępnij',plan.id):'')+
-  btn('delete-plan','Usuń','mini danger',id)+'</div></details>';
+  btn('schedule-plan',localeText('Zaplanuj','Schedule'),'mini',id)+btn('clone-plan',localeText('Kopiuj','Duplicate'),'mini',id)+
+  (account?socialBtn('share',localeText('Udostępnij','Share'),plan.id):'')+
+  btn('delete-plan',localeText('Usuń','Delete'),'mini danger',id)+'</div></details>';
  return '<article class="panel stack plan-card"><div class="grow"><h2>'+esc(plan.name)+'</h2><small>'+
-  plan.items.length+' ćwiczeń · '+totalSets(plan.items)+' serii</small></div><div class="row">'+
-  btn('start-plan','Rozpocznij','primary mini',id)+
-  btn('toggle-plan',open?'Zwiń':'Edytuj','mini',id+' aria-expanded="'+open+'"')+actions+'</div>'+edit+'</article>';
+  plan.items.length+(' '+localeText('ćwiczeń ·','exercises ·')+' ')+totalSets(plan.items)+localeText(' serii',' sets')+'</small></div><div class="row">'+
+  btn('start-plan',localeText('Rozpocznij','Start'),'primary mini',id)+
+  btn('toggle-plan',open?localeText('Zwiń','Collapse'):localeText('Edytuj','Edit'),'mini',id+' aria-expanded="'+open+'"')+actions+'</div>'+edit+'</article>';
 }
 function plansPage(){
- return heading('Plany treningowe','Twórz szablony i wykorzystuj je w kolejnych sesjach.',btn('new-plan','+ Nowy plan','primary'))+
-  '<div class="row">'+socialBtn('filter','Plany społeczności','top')+
-  (account?socialBtn('filter','Udostępnione przeze mnie','mine'):'')+'</div>'+
-  (db.plans.length?'<div class="stack">'+db.plans.map(planCard).join('')+'</div>':empty('Utwórz swój pierwszy plan treningowy.'));
+ return heading(localeText('Plany treningowe','Training plans'),localeText('Twórz szablony i wykorzystuj je w kolejnych sesjach.','Create templates and use them in future workouts.'),btn('new-plan',localeText('+ Nowy plan','+ New plan'),'primary'))+
+  '<div class="row">'+socialBtn('filter',localeText('Plany społeczności','Community plans'),'top')+
+  (account?socialBtn('filter',localeText('Udostępnione przeze mnie','Shared by me'),'mine'):'')+'</div>'+
+  (db.plans.length?'<div class="stack">'+db.plans.map(planCard).join('')+'</div>':empty(localeText('Utwórz swój pierwszy plan treningowy.','Create your first training plan.')));
 }
 document.addEventListener('click',e=>{
  const current=e.target.closest('.plan-actions');
@@ -426,18 +464,19 @@ document.addEventListener('keydown',e=>{
  if(current){current.open=false;current.querySelector('summary').focus();}
 });
 const gymCategory='Siłownia', basicsCategory='Podstawy';
+function categoryLabel(category){return category===gymCategory?localeText(gymCategory,'Gym'):category===basicsCategory?localeText(basicsCategory,'Basics'):category}
 let exerciseCategory='',exerciseLevel='',librarySearch='';
 function filterChoices(){
  const categories=[basicsCategory,gymCategory,...new Set(exerciseProgressions.map(e=>e.group))].sort((a,b)=>a.localeCompare(b,'pl'));
  const levels=[...new Set(exerciseProgressions.filter(e=>!exerciseCategory||e.group===exerciseCategory).flatMap(e=>e.levels))].sort((a,b)=>a-b);
- return '<div class="fields"><label>Kategoria<select id="exerciseCategory">'+opt('','Wszystkie kategorie',exerciseCategory)+categories.map(c=>opt(c,c,exerciseCategory)).join('')+'</select></label>'+
- '<label>Poziom<select id="exerciseLevel">'+opt('','Wszystkie poziomy',exerciseLevel)+levels.map(n=>opt(n,'Poziom '+n,exerciseLevel)).join('')+'</select></label></div>';
+ return ('<div class="fields"><label>'+localeText('Kategoria','Category')+'<select id="exerciseCategory">')+opt('',localeText('Wszystkie kategorie','All categories'),exerciseCategory)+categories.map(c=>opt(c,categoryLabel(c),exerciseCategory)).join('')+'</select></label>'+
+ ('<label>'+localeText('Poziom','Level')+'<select id="exerciseLevel">')+opt('',localeText('Wszystkie poziomy','All levels'),exerciseLevel)+levels.map(n=>opt(n,(localeText('Poziom','Level')+' ')+n,exerciseLevel)).join('')+'</select></label></div>';
 }
 function applyLibraryFilters(){
  if(!$('libraryItems'))return;
  const query=$('librarySearch').value;
  const matches=libraryMatches(query);
- $('exerciseCount').textContent=matches.length+' wyników';
+ $('exerciseCount').textContent=matches.length+(' '+localeText('wyników','results'));
  $('libraryItems').innerHTML=libraryItems(query,matches);
 }
 function libraryMatches(query){
@@ -449,8 +488,8 @@ function libraryMatches(query){
   .sort((a,b)=>(a.levels?.[0]??0)-(b.levels?.[0]??0)||exerciseView(a).name.localeCompare(exerciseView(b).name,'pl'));
 }
 function libraryPage(){libraryLimit=40;reloadCatalog();
- return heading('Biblioteka ćwiczeń','Wspólna biblioteka Glowacs. Twoje wcześniejsze wpisy pozostają prywatne.',account?btn('new-exercise','+ Nowe ćwiczenie','primary'):btn('catalog-login','Zaloguj się, aby dodać','primary'))+
- '<div class="panel stack"><div class="row spread"><small id="catalogNotice">'+esc(catalogNotice)+'</small>'+btn("reload-global","Odśwież","mini")+'</div><label>Szukaj<input id="librarySearch" type="search" placeholder="np. muscle-up" value="'+esc(librarySearch)+'"></label><div id="exerciseFilters">'+filterChoices()+'</div><small id="exerciseCount" role="status">'+libraryMatches(librarySearch).length+' wyników</small><div id="libraryItems">'+libraryItems(librarySearch)+'</div></div>'
+ return heading(localeText('Biblioteka ćwiczeń','Exercise library'),localeText('Wspólna biblioteka Glowacs. Twoje wcześniejsze wpisy pozostają prywatne.','The shared Glowacs library. Your earlier entries are private.'),account?btn('new-exercise',localeText('+ Nowe ćwiczenie','+ New exercise'),'primary'):btn('catalog-login',localeText('Zaloguj się, aby dodać','Sign in to add an exercise'),'primary'))+
+ '<div class="panel stack"><div class="row spread"><small id="catalogNotice">'+esc(catalogNotice())+'</small>'+btn("reload-global",localeText('Odśwież','Refresh'),"mini")+('</div><label>'+localeText('Szukaj','Search')+'<input id="librarySearch" type="search" placeholder="'+localeText('np. muscle-up','e.g. muscle-up')+'" value="')+esc(librarySearch)+'"></label><div id="exerciseFilters">'+filterChoices()+'</div><small id="exerciseCount" role="status">'+libraryMatches(librarySearch).length+(' '+localeText('wyników','results')+'</small><div id="libraryItems">')+libraryItems(librarySearch)+'</div></div>'
 }
 function libraryItems(q,matches=libraryMatches(q)){
  const cards=matches.slice(0,libraryLimit).map(e=>{
@@ -458,26 +497,26 @@ function libraryItems(q,matches=libraryMatches(q)){
   return '<div class="record"><div class="row spread"><div class="grow"><h3>'+esc(view.name)+'</h3><small>'+exerciseLabel(e)+'</small></div>'+catalogControls(e)+'</div>'+
    exerciseDetails(e)+(view.desc?'<p class="muted">'+esc(view.desc)+'</p>':'')+'</div>';
  });
- return cards.join('')+(matches.length>libraryLimit?btn('library-more','Pokaż więcej ('+(matches.length-libraryLimit)+')','mini'):'')||empty('Brak ćwiczeń.');
+ return cards.join('')+(matches.length>libraryLimit?btn('library-more',localeText('Pokaż więcej (','Show more (')+(matches.length-libraryLimit)+')','mini'):'')||empty(localeText('Brak ćwiczeń.','No exercises.'));
 }
-function summarizeItem(i){return i.sets.map(s=>(i.mode==='hold'?s.seconds+' s':s.reps+' powt.')+(s.weight!==''?' · '+s.weight+' kg':'')+(s.superset?' · SS '+s.superset:'')).join(' / ')}
+function summarizeItem(i){return i.sets.map(s=>(i.mode==='hold'?s.seconds+' s':s.reps+localeText(' powt.',' reps'))+(s.weight!==''?' · '+s.weight+' kg':'')+(s.superset?' · SS '+s.superset:'')).join(' / ')}
 function historyCard(h,mini=false){
  const duration=workoutDuration(h.startedAt,h.endedAt);
- const times=[['Start',h.startedAt],['Koniec',h.endedAt]]
+ const times=[['Start',h.startedAt],[localeText('Koniec','End'),h.endedAt]]
   .filter(([,stamp])=>validTimestamp(stamp))
-  .map(([label,stamp])=>label+' '+new Date(stamp).toLocaleString('pl-PL',{dateStyle:'short',timeStyle:'short'}));
- return '<div class="record"><div class="row spread"><div class="grow"><h3>'+esc(h.name)+'</h3><small>'+esc(datePL(h.date))+' · '+h.items.length+' ćwiczeń · '+totalSets(h.items)+' serii'+(duration?' · '+duration:'')+'</small></div>'+'<div class="row">'+(!h.planId?btn('repeat-history','Powtórz trening','mini primary','data-id="'+esc(h.id)+'"'):'')+(h.items.length?btn('history-to-plan','Zapisz jako plan','mini','data-id="'+esc(h.id)+'"'):'')+btn('edit-history','Edytuj','mini','data-id="'+esc(h.id)+'"')+'</div></div><details '+(mini?'':'open')+'><summary class="muted">Ćwiczenia i wyniki</summary>'+(times.length?'<small>'+esc(times.join(' · '))+'</small>':'')+h.items.map(i=>'<div class="record"><b>'+esc(i.name)+'</b><small>'+esc(summarizeItem(i))+'</small>'+(i.progression?'<small>'+esc(i.progression)+'</small>':'')+(i.desc?'<p class="muted">'+esc(i.desc)+'</p>':'')+videoLink(i.video)+'</div>').join('')+'</details><div class="row">'+btn('export-day','Eksport dnia','mini','data-date="'+esc(h.date)+'"')+btn('delete-history','Usuń','mini danger','data-id="'+esc(h.id)+'"')+'</div></div>'
+  .map(([label,stamp])=>label+' '+new Date(stamp).toLocaleString(uiLocale(),{dateStyle:'short',timeStyle:'short'}));
+ return '<div class="record"><div class="row spread"><div class="grow"><h3>'+esc(h.name)+'</h3><small>'+esc(datePL(h.date))+' · '+h.items.length+(' '+localeText('ćwiczeń ·','exercises ·')+' ')+totalSets(h.items)+localeText(' serii',' sets')+(duration?' · '+duration:'')+'</small></div>'+'<div class="row">'+(!h.planId?btn('repeat-history',localeText('Powtórz trening','Repeat workout'),'mini primary','data-id="'+esc(h.id)+'"'):'')+(h.items.length?btn('history-to-plan',localeText('Zapisz jako plan','Save as plan'),'mini','data-id="'+esc(h.id)+'"'):'')+btn('edit-history',localeText('Edytuj','Edit'),'mini','data-id="'+esc(h.id)+'"')+'</div></div><details '+(mini?'':'open')+('><summary class="muted">'+localeText('Ćwiczenia i wyniki','Exercises and results')+'</summary>')+(times.length?'<small>'+esc(times.join(' · '))+'</small>':'')+h.items.map(i=>'<div class="record"><b>'+esc(i.name)+'</b><small>'+esc(summarizeItem(i))+'</small>'+(i.progression?'<small>'+esc(i.progression)+'</small>':'')+(i.desc?'<p class="muted">'+esc(i.desc)+'</p>':'')+videoLink(i.video)+'</div>').join('')+'</details><div class="row">'+btn('export-day',localeText('Eksport dnia','Export day'),'mini','data-date="'+esc(h.date)+'"')+btn('delete-history',localeText('Usuń','Delete'),'mini danger','data-id="'+esc(h.id)+'"')+'</div></div>'
 }
-function historyPage(){return heading('Historia treningów','Przeglądaj, poprawiaj i eksportuj zapisane wyniki.')+
- '<div class="grid trio">'+[['Treningi',db.history.length],['Serie',db.history.reduce((n,h)=>n+totalSets(h.items),0)],['Dni treningowe',new Set(db.history.map(h=>h.date)).size]].map(([l,v])=>'<div class="panel kpi"><span class="muted">'+l+'</span><div class="value">'+v+'</div></div>').join('')+'</div><div class="panel" style="margin-top:14px">'+(db.history.length?sortedHistory().map(h=>historyCard(h)).join(''):empty('Brak zapisanych treningów.'))+'</div>'}
+function historyPage(){return heading(localeText('Historia treningów','Workout history'),localeText('Przeglądaj, poprawiaj i eksportuj zapisane wyniki.','View, edit and export your saved results.'))+
+ '<div class="grid trio">'+[[localeText('Treningi','Workouts'),db.history.length],[localeText('Serie','Sets'),db.history.reduce((n,h)=>n+totalSets(h.items),0)],[localeText('Dni treningowe','Training days'),new Set(db.history.map(h=>h.date)).size]].map(([l,v])=>'<div class="panel kpi"><span class="muted">'+l+'</span><div class="value">'+v+'</div></div>').join('')+'</div><div class="panel" style="margin-top:14px">'+(db.history.length?sortedHistory().map(h=>historyCard(h)).join(''):empty(localeText('Brak zapisanych treningów.','No saved workouts.')))+'</div>'}
 function calendarPage(){
  const first=parseDate(calMonth+'-01'), start=new Date(first);start.setDate(1-(first.getDay()+6)%7);
  const days=Array.from({length:42},(_,i)=>{const d=new Date(start);d.setDate(start.getDate()+i);return iso(d)});
  const hist=db.history.filter(h=>h.date===calDay), sched=db.schedule.filter(s=>s.date===calDay);
- return heading('Kalendarz','Zobacz wykonane treningi i zaplanuj kolejne.')+'<div class="grid"><div class="panel stack"><div class="row spread">'+btn('month-prev','‹','mini','aria-label="Poprzedni miesiąc"')+'<h2>'+esc(first.toLocaleDateString('pl-PL',{month:'long',year:'numeric'}))+'</h2>'+btn('month-next','›','mini','aria-label="Następny miesiąc"')+'</div><div class="calendar">'+['Pn','Wt','Śr','Cz','Pt','So','Nd'].map(x=>'<div class="dow">'+x+'</div>').join('')+days.map(d=>'<button class="day '+(d.startsWith(calMonth)?'':'outside ')+(d===calDay?'selected ':'')+(d===today()?'today':'')+'" data-a="select-day" data-date="'+d+'" aria-label="'+datePL(d)+'"><span>'+Number(d.slice(8))+'</span><div class="dots">'+(db.history.some(h=>h.date===d)?'<i class="dot"></i>':'')+(db.schedule.some(s=>s.date===d)?'<i class="dot scheduled"></i>':'')+'</div></button>').join('')+'</div><small><span class="dot" style="display:inline-block"></span> wykonany &nbsp; <span class="dot scheduled" style="display:inline-block"></span> zaplanowany</small>'+btn('today','Dzisiaj','mini')+'</div>'+
- '<div class="panel stack"><div class="row spread"><h2>'+esc(datePL(calDay))+'</h2>'+btn('schedule-date','+ Zaplanuj','primary')+'</div>'+btn('start-date','+ Trening bez planu','')+sched.map(s=>'<div class="record"><span class="tag gold">Zaplanowany</span><h3>'+esc(planBy(s.planId)?.name||'Plan')+'</h3><div class="row">'+btn('start-scheduled','Rozpocznij','primary','data-id="'+esc(s.id)+'"')+btn('delete-schedule','Usuń','mini danger','data-id="'+esc(s.id)+'"')+'</div></div>').join('')+hist.map(h=>historyCard(h,true)).join('')+(!sched.length&&!hist.length?empty('Brak treningów w tym dniu.'):'')+btn('export-day','Eksportuj ten dzień','','data-date="'+calDay+'"')+'</div></div>'
+ return heading(localeText('Kalendarz','Calendar'),localeText('Zobacz wykonane treningi i zaplanuj kolejne.','Review completed workouts and schedule upcoming sessions.'))+'<div class="grid"><div class="panel stack"><div class="row spread">'+btn('month-prev','‹','mini',('aria-label="'+localeText('Poprzedni miesiąc','Previous month')+'"'))+'<h2>'+esc(first.toLocaleDateString(uiLocale(),{month:'long',year:'numeric'}))+'</h2>'+btn('month-next','›','mini',('aria-label="'+localeText('Następny miesiąc','Next month')+'"'))+'</div><div class="calendar">'+[localeText('Pn','Mon'),localeText('Wt','Tue'),localeText('Śr','Wed'),localeText('Cz','Thu'),localeText('Pt','Fri'),localeText('So','Sat'),localeText('Nd','Sun')].map(x=>'<div class="dow">'+x+'</div>').join('')+days.map(d=>'<button class="day '+(d.startsWith(calMonth)?'':'outside ')+(d===calDay?'selected ':'')+(d===today()?'today':'')+'" data-a="select-day" data-date="'+d+'" aria-label="'+datePL(d)+'"><span>'+Number(d.slice(8))+'</span><div class="dots">'+(db.history.some(h=>h.date===d)?'<i class="dot"></i>':'')+(db.schedule.some(s=>s.date===d)?'<i class="dot scheduled"></i>':'')+'</div></button>').join('')+('</div><small><span class="dot" style="display:inline-block"></span> '+localeText('wykonany &nbsp;','completed &nbsp;')+' <span class="dot scheduled" style="display:inline-block"></span> '+localeText('zaplanowany','scheduled')+'</small>')+btn('today',localeText('Dzisiaj','Today'),'mini')+'</div>'+
+ '<div class="panel stack"><div class="row spread"><h2>'+esc(datePL(calDay))+'</h2>'+btn('schedule-date',localeText('+ Zaplanuj','+ Schedule'),'primary')+'</div>'+btn('start-date',localeText('+ Trening bez planu','+ Free workout'),'')+sched.map(s=>('<div class="record"><span class="tag gold">'+localeText('Zaplanowany','Scheduled')+'</span><h3>')+esc(planBy(s.planId)?.name||'Plan')+'</h3><div class="row">'+btn('start-scheduled',localeText('Rozpocznij','Start'),'primary','data-id="'+esc(s.id)+'"')+btn('delete-schedule',localeText('Usuń','Delete'),'mini danger','data-id="'+esc(s.id)+'"')+'</div></div>').join('')+hist.map(h=>historyCard(h,true)).join('')+(!sched.length&&!hist.length?empty(localeText('Brak treningów w tym dniu.','No workouts on this day.')):'')+btn('export-day',localeText('Eksportuj ten dzień','Export this day'),'','data-date="'+calDay+'"')+'</div></div>'
 }
-function exerciseChoices(){const map=new Map();for(const e of db.exercises)map.set(e.id,e.name);for(const h of db.history)for(const i of h.items)map.set(i.exerciseId||'name:'+i.name,i.name);return [...map.entries()].sort((a,b)=>a[1].localeCompare(b[1],'pl'))}
+function exerciseChoices(){const map=new Map();for(const e of db.exercises)map.set(e.id,e.name);for(const h of db.history)for(const i of h.items)map.set(i.exerciseId||'name:'+i.name,i.name);return [...map.entries()].sort((a,b)=>a[1].localeCompare(b[1],uiLocale()))}
 const exKey=i=>i.exerciseId||'name:'+i.name;
 function statsData(){const rows=[];let min='';if(stats.range!=='all'){let d=new Date();d.setDate(d.getDate()-Number(stats.range)+1);min=iso(d)}
  for(const h of db.history){if(h.date<min)continue;for(const i of h.items){if(exKey(i)!==stats.exercise)continue;let values=i.sets.filter(s=>stats.mode==='kg'?s.weight!=='':stats.mode==='hold'?i.mode==='hold':i.mode==='reps').map(s=>stats.mode==='kg'?Number(s.weight):stats.mode==='hold'?s.seconds:s.reps);if(values.length)rows.push({date:h.date,max:Math.max(...values),total:values.reduce((a,b)=>a+b,0),sets:values.length})}}
@@ -488,58 +527,102 @@ function statsPage(){
  const choices=exerciseChoices();if(!choices.some(e=>e[0]===stats.exercise)){stats.exercise=choices[0]?.[0]||'';stats.mode=preferredMetric(stats.exercise)}
  const now=parseDate(today()),monday=new Date(now);monday.setDate(now.getDate()-(now.getDay()+6)%7);
  const week=db.history.filter(h=>h.date>=iso(monday)&&h.date<=today()),month=db.history.filter(h=>h.date.startsWith(today().slice(0,7))&&h.date<=today());
- const weeklySummary='<div class="grid trio">'+[['Ten tydzień',week.length+' tr.'],['Ten miesiąc',month.length+' tr.'],['Serie w miesiącu',month.reduce((n,h)=>n+totalSets(h.items),0)]].map(([l,v])=>'<div class="panel kpi"><span class="muted">'+l+'</span><div class="value">'+v+'</div></div>').join('')+'</div><div style="height:14px"></div>';
- const data=statsData(),max=Math.max(0,...data.map(r=>r.max)),last=data.at(-1),first=data[0],unit=stats.mode==='kg'?'kg':stats.mode==='hold'?'s':'powt.',chartData=data.slice(-15);
- return heading('Progres','Śledź rekordy i wyniki na podstawie zapisanych treningów.')+trainingProgressCard(true)+weeklySummary+
- '<div class="panel stack"><div class="fields three"><label>Ćwiczenie<select data-stats="exercise">'+(choices.length?choices.map(([v,l])=>opt(v,l,stats.exercise)).join(''):opt('','Brak ćwiczeń',''))+'</select></label><label>Parametr<select data-stats="mode">'+opt('reps','Powtórzenia',stats.mode)+opt('hold','Czas izometrii',stats.mode)+opt('kg','Ciężar',stats.mode)+'</select></label><label>Okres<select data-stats="range">'+opt('all','Cała historia',stats.range)+opt('30','Ostatnie 30 dni',stats.range)+opt('90','Ostatnie 90 dni',stats.range)+'</select></label></div>'+
- (data.length?'<div class="grid trio">'+[['Rekord',max+' '+unit],['Ostatnio',last.max+' '+unit],['Zmiana',(last.max-first.max>0?'+':'')+(last.max-first.max).toFixed(2).replace(/\.?0+$/,'')+' '+unit]].map(([l,v])=>'<div class="panel kpi"><span class="muted">'+l+'</span><div class="value">'+esc(v)+'</div></div>').join('')+'</div><h2>Najlepsza seria w dniu</h2><div class="chart" role="img" aria-label="Wykres najlepszej serii w kolejnych dniach">'+chartData.map(r=>'<div class="barwrap"><b>'+r.max+'</b><div class="bar" style="height:'+Math.max(2,r.max/(max||1)*110)+'px"></div><span>'+r.date.slice(8)+'.'+r.date.slice(5,7)+'</span></div>').join('')+'</div><div class="scrolltable"><table><thead><tr><th>Data</th><th>Serie</th><th>Najlepszy wynik</th>'+(stats.mode==='kg'?'':'<th>Łącznie</th>')+'</tr></thead><tbody>'+data.slice().reverse().map(r=>'<tr><td>'+datePL(r.date)+'</td><td>'+r.sets+'</td><td>'+r.max+' '+unit+'</td>'+(stats.mode==='kg'?'':'<td>'+r.total+' '+unit+'</td>')+'</tr>').join('')+'</tbody></table></div>':empty('Brak wyników dla tego ćwiczenia, parametru i zakresu.'))+'</div>'
+ const weeklySummary='<div class="grid trio">'+[[localeText('Ten tydzień','This week'),week.length+localeText(' tr.',' workouts')],[localeText('Ten miesiąc','This month'),month.length+localeText(' tr.',' workouts')],[localeText('Serie w miesiącu','Sets this month'),month.reduce((n,h)=>n+totalSets(h.items),0)]].map(([l,v])=>'<div class="panel kpi"><span class="muted">'+l+'</span><div class="value">'+v+'</div></div>').join('')+'</div><div style="height:14px"></div>';
+ const data=statsData(),max=Math.max(0,...data.map(r=>r.max)),last=data.at(-1),first=data[0],unit=stats.mode==='kg'?'kg':stats.mode==='hold'?'s':localeText('powt.','reps'),chartData=data.slice(-15);
+ return heading(localeText('Progres','Progress'),localeText('Śledź rekordy i wyniki na podstawie zapisanych treningów.','Track personal records and results from saved workouts.'))+trainingProgressCard(true)+weeklySummary+
+ ('<div class="panel stack"><div class="fields three"><label>'+localeText('Ćwiczenie','Exercise')+'<select data-stats="exercise">')+(choices.length?choices.map(([v,l])=>opt(v,l,stats.exercise)).join(''):opt('',localeText('Brak ćwiczeń','No exercises'),''))+('</select></label><label>'+localeText('Parametr','Metric')+'<select data-stats="mode">')+opt('reps',localeText('Powtórzenia','Reps'),stats.mode)+opt('hold',localeText('Czas izometrii','Hold time'),stats.mode)+opt('kg',localeText('Ciężar','Weight'),stats.mode)+('</select></label><label>'+localeText('Okres','Date range')+'<select data-stats="range">')+opt('all',localeText('Cała historia','All time'),stats.range)+opt('30',localeText('Ostatnie 30 dni','Last 30 days'),stats.range)+opt('90',localeText('Ostatnie 90 dni','Last 90 days'),stats.range)+'</select></label></div>'+
+ (data.length?'<div class="grid trio">'+[[localeText('Rekord','Personal record'),max+' '+unit],[localeText('Ostatnio','Latest'),last.max+' '+unit],[localeText('Zmiana','Change'),(last.max-first.max>0?'+':'')+(last.max-first.max).toFixed(2).replace(/\.?0+$/,'')+' '+unit]].map(([l,v])=>'<div class="panel kpi"><span class="muted">'+l+'</span><div class="value">'+esc(v)+'</div></div>').join('')+('</div><h2>'+localeText('Najlepsza seria w dniu','Best set of the day')+'</h2><div class="chart" role="img" aria-label="'+localeText('Wykres najlepszej serii w kolejnych dniach','Chart of the best set on each training day')+'">')+chartData.map(r=>'<div class="barwrap"><b>'+r.max+'</b><div class="bar" style="height:'+Math.max(2,r.max/(max||1)*110)+'px"></div><span>'+r.date.slice(8)+'.'+r.date.slice(5,7)+'</span></div>').join('')+('</div><div class="scrolltable"><table><thead><tr><th>'+localeText('Data','Date')+'</th><th>'+localeText('Serie','Sets')+'</th><th>'+localeText('Najlepszy wynik','Best result')+'</th>')+(stats.mode==='kg'?'':('<th>'+localeText('Łącznie','Total')+'</th>'))+'</tr></thead><tbody>'+data.slice().reverse().map(r=>'<tr><td>'+datePL(r.date)+'</td><td>'+r.sets+'</td><td>'+r.max+' '+unit+'</td>'+(stats.mode==='kg'?'':'<td>'+r.total+' '+unit+'</td>')+'</tr>').join('')+'</tbody></table></div>':empty(localeText('Brak wyników dla tego ćwiczenia, parametru i zakresu.','No results for this exercise, metric and date range.')))+'</div>'
 }
-const headers=['Data','Typ wpisu','Trening','Ćwiczenie','Progresja','Typ ćwiczenia','Seria','Powtórzenia','Czas (s)','Ciężar (kg)','Przerwa (s)','Superseria','RIR','RPE','Tempo','Opis','Oznaczona jako wykonana'];
+function reportHeaders(){return [localeText('Data','Date'),localeText('Typ wpisu','Entry type'),localeText('Trening','Workout'),localeText('Ćwiczenie','Exercise'),localeText('Progresja','Progression'),localeText('Typ ćwiczenia','Exercise type'),localeText('Seria','Set'),localeText('Powtórzenia','Reps'),localeText('Czas (s)','Time (s)'),localeText('Ciężar (kg)','Weight (kg)'),localeText('Przerwa (s)','Rest (s)'),localeText('Superseria','Superset'),'RIR','RPE','Tempo',localeText('Opis','Description'),localeText('Oznaczona jako wykonana','Marked as completed')]}
 function reportRows(){
  const from=report.from||'0000-01-01',to=report.to||'9999-12-31',rows=[];
  const matchPlan=(id,name)=>!report.plan||id===report.plan||(!id&&planBy(report.plan)?.name===name);
- const add=(date,type,name,items)=>{for(const i of items){if(report.exercise&&exKey(i)!==report.exercise)continue;i.sets.forEach((s,k)=>rows.push([date,type,name,i.name,i.progression,i.mode==='hold'?'Izometria':'Powtórzenia',k+1,i.mode==='hold'?'':s.reps,i.mode==='hold'?s.seconds:'',s.weight,s.rest,s.superset,s.rir,s.rpe,s.tempo,i.desc,type==='Wykonany'?(s.done?'Tak':''):'']))}};
- if(report.source==='history'||report.source==='both')for(const h of db.history){if(h.date>=from&&h.date<=to&&matchPlan(h.planId,h.name))add(h.date,'Wykonany',h.name,h.items)}
- if(report.source==='schedule'||report.source==='both')for(const s of db.schedule){const p=planBy(s.planId);if(p&&s.date>=from&&s.date<=to&&matchPlan(p.id,p.name))add(s.date,'Zaplanowany',p.name,p.items)}
- if(report.source==='templates')for(const p of db.plans){if(matchPlan(p.id,p.name))add('','Szablon',p.name,p.items)}
+ const add=(date,type,name,items,completed=false)=>{for(const i of items){if(report.exercise&&exKey(i)!==report.exercise)continue;i.sets.forEach((s,k)=>rows.push([date,type,name,i.name,i.progression,i.mode==='hold'?localeText('Izometria','Isometric hold'):localeText('Powtórzenia','Reps'),k+1,i.mode==='hold'?'':s.reps,i.mode==='hold'?s.seconds:'',s.weight,s.rest,s.superset,s.rir,s.rpe,s.tempo,i.desc,completed?(s.done?localeText('Tak','Yes'):''):'']))}};
+ if(report.source==='history'||report.source==='both')for(const h of db.history){if(h.date>=from&&h.date<=to&&matchPlan(h.planId,h.name))add(h.date,localeText('Wykonany','Completed'),h.name,h.items,true)}
+ if(report.source==='schedule'||report.source==='both')for(const s of db.schedule){const p=planBy(s.planId);if(p&&s.date>=from&&s.date<=to&&matchPlan(p.id,p.name))add(s.date,localeText('Zaplanowany','Scheduled'),p.name,p.items)}
+ if(report.source==='templates')for(const p of db.plans){if(matchPlan(p.id,p.name))add('',localeText('Szablon','Template'),p.name,p.items)}
  return rows.sort((a,b)=>String(a[0]).localeCompare(String(b[0])));
 }
 function reportPage(){
  const rows=reportRows(),dates=report.source!=='templates';
- return heading('Raporty i eksport','Pobierz wyniki oraz plany do arkusza lub utwórz kopię całej aplikacji.')+'<div class="panel stack"><h2>Eksport treningów</h2><label>Rodzaj danych<select data-report="source">'+opt('history','Wykonane treningi',report.source)+opt('schedule','Zaplanowane treningi',report.source)+opt('both','Wykonane i zaplanowane',report.source)+opt('templates','Szablony planów treningowych',report.source)+'</select></label>'+
- (dates?'<div class="row">'+btn('range-today','Dzisiaj','mini')+btn('range-month','Ten miesiąc','mini')+btn('range-all','Wszystkie daty','mini')+'</div><div class="fields">'+field('Od','from',report.from,'data-context="report"','date')+field('Do','to',report.to,'data-context="report"','date')+'</div>':'')+
- '<div class="fields"><label>Plan<select data-report="plan">'+opt('','Wszystkie',report.plan)+db.plans.map(p=>opt(p.id,p.name,report.plan)).join('')+'</select></label><label>Ćwiczenie<select data-report="exercise">'+opt('','Wszystkie',report.exercise)+exerciseChoices().map(([v,l])=>opt(v,l,report.exercise)).join('')+'</select></label></div><small id="report-count">'+rows.length+' wierszy · jedna seria w każdym wierszu</small>'+
- '<div class="row">'+btn('xlsx','Pobierz Excel (.xlsx)','primary')+btn('csv','Pobierz CSV')+btn('sheets','Kopiuj do Google Sheets')+'</div><p class="muted">CSV można też zaimportować w Google Sheets. Dane nie są wysyłane do Google automatycznie.</p><div id="report-preview">'+reportPreview(rows)+'</div></div>'+
- '<div class="panel stack" style="margin-top:14px"><h2>Kopia zapasowa</h2><p class="muted">Zapisz wszystkie plany, historię, kalendarz i bieżący trening. Import zastąpi dane po potwierdzeniu.</p><div class="row">'+btn('backup','Eksport JSON','primary')+btn('import','Import JSON')+'</div></div>'
+ return heading(localeText('Raporty i eksport','Reports and export'),localeText('Pobierz wyniki oraz plany do arkusza lub utwórz kopię całej aplikacji.','Export your results and plans to a spreadsheet or back up your data.'))+('<div class="panel stack"><h2>'+localeText('Eksport treningów','Export workouts')+'</h2><label>'+localeText('Rodzaj danych','Data to export')+'<select data-report="source">')+opt('history',localeText('Wykonane treningi','Completed workouts'),report.source)+opt('schedule',localeText('Zaplanowane treningi','Scheduled workouts'),report.source)+opt('both',localeText('Wykonane i zaplanowane','Completed and scheduled'),report.source)+opt('templates',localeText('Szablony planów treningowych','Training plan templates'),report.source)+'</select></label>'+
+ (dates?'<div class="row">'+btn('range-today',localeText('Dzisiaj','Today'),'mini')+btn('range-month',localeText('Ten miesiąc','This month'),'mini')+btn('range-all',localeText('Wszystkie daty','All dates'),'mini')+'</div><div class="fields">'+field(localeText('Od','From'),'from',report.from,'data-context="report"','date')+field(localeText('Do','To'),'to',report.to,'data-context="report"','date')+'</div>':'')+
+ '<div class="fields"><label>Plan<select data-report="plan">'+opt('',localeText('Wszystkie','All'),report.plan)+db.plans.map(p=>opt(p.id,p.name,report.plan)).join('')+('</select></label><label>'+localeText('Ćwiczenie','Exercise')+'<select data-report="exercise">')+opt('',localeText('Wszystkie','All'),report.exercise)+exerciseChoices().map(([v,l])=>opt(v,l,report.exercise)).join('')+'</select></label></div><small id="report-count">'+rows.length+(' '+localeText('wierszy · jedna seria w każdym wierszu','rows · one set per row')+'</small>')+
+ '<div class="row">'+btn('xlsx',localeText('Pobierz Excel (.xlsx)','Download Excel (.xlsx)'),'primary')+btn('csv',localeText('Pobierz CSV','Download CSV'))+btn('sheets',localeText('Kopiuj do Google Sheets','Copy to Google Sheets'))+('</div><p class="muted">'+localeText('CSV można też zaimportować w Google Sheets. Dane nie są wysyłane do Google automatycznie.','You can also import the CSV into Google Sheets. Your data is only sent when you import it.')+'</p><div id="report-preview">')+reportPreview(rows)+'</div></div>'+
+ ('<div class="panel stack" style="margin-top:14px"><h2>'+localeText('Kopia zapasowa','Backup')+'</h2><p class="muted">'+localeText('Zapisz wszystkie plany, historię, kalendarz i bieżący trening. Import zastąpi dane po potwierdzeniu.','Save all plans, history, calendar entries and your active workout. Importing will replace your data after you confirm.')+'</p><div class="row">')+btn('backup',localeText('Eksport JSON','Export JSON'),'primary')+btn('import','Import JSON')+'</div></div>'
 }
-function reportPreview(rows){return rows.length?'<div class="scrolltable"><table><thead><tr>'+[0,1,2,3,6,7,8,9].map(k=>'<th>'+headers[k]+'</th>').join('')+'</tr></thead><tbody>'+rows.slice(0,12).map(r=>'<tr>'+[0,1,2,3,6,7,8,9].map(k=>'<td>'+esc(r[k])+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>'+(rows.length>12?'<small>Podgląd 12 z '+rows.length+' wierszy.</small>':''):empty('Brak danych w wybranym zakresie.')}
+function reportPreview(rows){return rows.length?'<div class="scrolltable"><table><thead><tr>'+[0,1,2,3,6,7,8,9].map(k=>'<th>'+reportHeaders()[k]+'</th>').join('')+'</tr></thead><tbody>'+rows.slice(0,12).map(r=>'<tr>'+[0,1,2,3,6,7,8,9].map(k=>'<td>'+esc(r[k])+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>'+(rows.length>12?('<small>'+localeText('Podgląd 12 z','Showing 12 of')+' ')+rows.length+localeText(' wierszy.',' rows.')+'</small>':''):empty(localeText('Brak danych w wybranym zakresie.','No data in this date range.'))}
 function openModal(title,content,state={}){
  if(!$('overlay').classList.contains('on'))focusBefore=document.activeElement;modalState=state;
- $('modal').innerHTML='<div class="row spread"><h2 id="modalTitle">'+esc(title)+'</h2>'+btn('close-modal','Zamknij','mini')+'</div>'+content;
+ $('modal').innerHTML='<div class="row spread"><h2 id="modalTitle">'+esc(title)+'</h2>'+btn('close-modal',localeText('Zamknij','Close'),'mini')+'</div>'+content;
  $('overlay').classList.add('on');$('overlay').setAttribute('aria-hidden','false');document.body.style.overflow='hidden';$('main').inert=true;$('nav').inert=true;$('mobileMenu').inert=true;
  const focus=$('modal').querySelector('input:not([type=hidden]),select,textarea,button');if(focus)focus.focus()
 }
 function closeModal(){ $('overlay').classList.remove('on');$('overlay').setAttribute('aria-hidden','true');$('main').inert=false;$('nav').inert=false;$('mobileMenu').inert=false;document.body.style.overflow='';if(focusBefore?.isConnected)focusBefore.focus();modalState={} }
-function confirmBox(title,description,fn){openModal(title,'<p class="muted">'+esc(description)+'</p><div class="row">'+btn('confirm','Potwierdź','primary')+btn('close-modal','Anuluj')+'</div>',{confirm:fn})}
+function confirmBox(title,description,fn){openModal(title,'<p class="muted">'+esc(description)+'</p><div class="row">'+btn('confirm',localeText('Potwierdź','Confirm'),'primary')+btn('close-modal',localeText('Anuluj','Cancel'))+'</div>',{confirm:fn})}
 function promptName(title,value,fn){
- openModal(title,'<label>Nazwa<input id="modalName" maxlength="160" value="'+esc(value)+'" placeholder="np. Pull / Push"></label>'+btn('confirm-name','Zapisz','primary'),{saveName:fn})
+ openModal(title,('<label>'+localeText('Nazwa','Name')+'<input id="modalName" maxlength="160" value="')+esc(value)+('" placeholder="'+localeText('np. Pull / Push','e.g. Pull / Push')+'"></label>')+btn('confirm-name',localeText('Zapisz','Save'),'primary'),{saveName:fn})
 }
-function muscleField(value=''){return '<label>Pracujące mięśnie (opcjonalnie)<input id="modalMuscles" maxlength="200" value="'+esc(value)+'" placeholder="np. klatka piersiowa, triceps"></label>'}
-function editExercise(e=null){openModal(e?'Edytuj ćwiczenie':'Nowe ćwiczenie','<label>Nazwa<input id="modalName" maxlength="160" value="'+esc(e?.name||'')+'" placeholder="np. Podciąganie"></label><label>Typ<select id="modalMode">'+opt('reps','Powtórzenia',e?.mode||'reps')+opt('hold','Izometria (sekundy)',e?.mode||'reps')+'</select></label>'+muscleField(e?.muscles)+'<label>Opis<textarea id="modalDesc" placeholder="Technika, wariant">'+esc(e?.desc||'')+'</textarea></label>'+btn('save-exercise','Zapisz ćwiczenie','primary'),{exercise:e})}
+function muscleField(value=''){return ('<label>'+localeText('Pracujące mięśnie (opcjonalnie)','Muscles worked (optional)')+'<input id="modalMuscles" maxlength="200" value="')+esc(value)+('" placeholder="'+localeText('np. klatka piersiowa, triceps','e.g. chest, triceps')+'"></label>')}
+function editExercise(e=null){openModal(e?localeText('Edytuj ćwiczenie','Edit exercise'):localeText('Nowe ćwiczenie','New exercise'),('<label>'+localeText('Nazwa','Name')+'<input id="modalName" maxlength="160" value="')+esc(e?.name||'')+('" placeholder="'+localeText('np. Podciąganie','e.g. Pull-up')+'"></label><label>'+localeText('Typ','Type')+'<select id="modalMode">')+opt('reps',localeText('Powtórzenia','Reps'),e?.mode||'reps')+opt('hold',localeText('Izometria (sekundy)','Isometric hold (seconds)'),e?.mode||'reps')+'</select></label>'+muscleField(e?.muscles)+('<label>'+localeText('Opis','Description')+'<textarea id="modalDesc" placeholder="'+localeText('Technika, wariant','Technique, variation')+'">')+esc(e?.desc||'')+'</textarea></label>'+btn('save-exercise',localeText('Zapisz ćwiczenie','Save exercise'),'primary'),{exercise:e})}
 function openPicker(context){pickerLimit=30;reloadCatalog();
  if(context==='draft'&&!db.draft){startDraft()}
- openModal('Dodaj ćwiczenie','<p class="muted">'+(context==='draft'?'Do bieżącego treningu':'Do planu '+esc(planBy(context)?.name||''))+'</p><label>Wyszukaj lub wpisz nową nazwę<input id="pickerSearch" type="search" maxlength="160" placeholder="np. Front lever"></label><div class="stack" id="pickerList"></div>',{context});pickerList('')
+ openModal(localeText('Dodaj ćwiczenie','Add exercise'),'<p class="muted">'+(context==='draft'?localeText('Do bieżącego treningu','To your current workout'):(localeText('Do planu','To plan')+' ')+esc(planBy(context)?.name||''))+('</p><label>'+localeText('Wyszukaj lub wpisz nową nazwę','Search or enter a new name')+'<input id="pickerSearch" type="search" maxlength="160" placeholder="'+localeText('np. Front lever','e.g. Front lever')+'"></label><div class="stack" id="pickerList"></div>'),{context});pickerList('')
 }
 function pickerList(q){const name=q.trim(),matches=matchExercises(name);
- $('pickerList').innerHTML=matches.slice(0,pickerLimit).map(e=>btn('choose-exercise','<span class="grow">'+esc(exerciseView(e).name)+' <small>'+exerciseLabel(e)+'</small></span> +','choice','data-id="'+esc(e.id)+'"')).join('')+(matches.length>pickerLimit?btn('picker-more','Pokaż więcej ('+(matches.length-pickerLimit)+')','mini'):'')+(account&&name.length>0&&name.length<=100?btn('new-pick','+ Utwórz i dodaj „'+esc(name)+'”','primary choice'):'')+(!matches.length?empty(account?'Wpisz nazwę ćwiczenia lub dodaj nowe.':'Brak wyników. Zaloguj się, aby dodać ćwiczenie.'):'');
+ $('pickerList').innerHTML=matches.slice(0,pickerLimit).map(e=>btn('choose-exercise','<span class="grow">'+esc(exerciseView(e).name)+' <small>'+exerciseLabel(e)+'</small></span> +','choice','data-id="'+esc(e.id)+'"')).join('')+(matches.length>pickerLimit?btn('picker-more',localeText('Pokaż więcej (','Show more (')+(matches.length-pickerLimit)+')','mini'):'')+(account&&name.length>0&&name.length<=100?btn('new-pick',localeText('+ Utwórz i dodaj „','+ Create and add “')+esc(name)+'”','primary choice'):'')+(!matches.length?empty(account?localeText('Wpisz nazwę ćwiczenia lub dodaj nowe.','Enter an exercise name or add a new exercise.'):localeText('Brak wyników. Zaloguj się, aby dodać ćwiczenie.','No results. Sign in to add an exercise.')):'');
 }
 function addToContext(e,context){
- const list=context==='draft'?db.draft?.items:planBy(context)?.items;if(!list){closeModal();toast('Nie znaleziono planu.');return}
+ const list=context==='draft'?db.draft?.items:planBy(context)?.items;if(!list){closeModal();toast(localeText('Nie znaleziono planu.','Plan not found.'));return}
  const view=exerciseView(e);
- list.push({id:uid(),exerciseId:e.id,name:view.name,mode:e.mode,desc:view.desc,progression:'',sets:Array.from({length:context==='draft'?1:3},()=>defaultSet(e.mode))});persist();closeModal();render();toast('Dodano '+view.name);
+ list.push({id:uid(),exerciseId:e.id,name:view.name,mode:e.mode,desc:view.desc,progression:'',sets:Array.from({length:context==='draft'?1:3},()=>defaultSet(e.mode))});persist();closeModal();render();toast((localeText('Dodano','Added')+' ')+view.name);
 }
-function scheduleModal(planId='',date=calDay){if(!db.plans.length){toast('Najpierw utwórz plan treningowy.');go('plans');return}openModal('Zaplanuj trening','<label>Plan<select id="modalPlan">'+db.plans.map(p=>opt(p.id,p.name,planId||db.plans[0].id)).join('')+'</select></label><label>Data<input id="modalDate" type="date" value="'+date+'"></label>'+btn('save-schedule','Zapisz w kalendarzu','primary'))}
-function contextItem(el){const ctx=el.dataset.context;return (ctx==='draft'?db.draft?.items:planBy(ctx)?.items)?.find(i=>i.id===el.dataset.item)}
+function scheduleModal(planId='',date=calDay){if(!db.plans.length){toast(localeText('Najpierw utwórz plan treningowy.','Create a training plan first.'));go('plans');return}openModal(localeText('Zaplanuj trening','Schedule workout'),'<label>Plan<select id="modalPlan">'+db.plans.map(p=>opt(p.id,p.name,planId||db.plans[0].id)).join('')+('</select></label><label>'+localeText('Data','Date')+'<input id="modalDate" type="date" value="')+date+'"></label>'+btn('save-schedule',localeText('Zapisz w kalendarzu','Add to calendar'),'primary'))}
+function exerciseItems(context){return (context==='draft'?db.draft?.items:planBy(context)?.items)||[]}
+function contextItem(el){return exerciseItems(el.dataset.context).find(i=>i.id===el.dataset.item)}
+function moveExercise(context,id,targetIndex){
+ const items=exerciseItems(context),from=items.findIndex(i=>i.id===id);
+ if(from<0||targetIndex===from||!Number.isInteger(targetIndex)||targetIndex<0||targetIndex>=items.length)return false;
+ items.splice(targetIndex,0,items.splice(from,1)[0]);
+ persist();render();
+ return true;
+}
+let draggedExercise=null,highlightedExercise=null;
+function clearExerciseDrop(){
+ highlightedExercise?.classList.remove('drop-target');
+ highlightedExercise=null;
+ draggedExercise=null;
+}
+document.addEventListener('dragstart',e=>{
+ const grip=e.target.closest?.('[data-exercise-grip]');
+ if(!grip||!e.dataTransfer)return;
+ const {context,item}=grip.closest('[data-reorder-row]').dataset;
+ draggedExercise={context,item};
+ e.dataTransfer.effectAllowed='move';
+ e.dataTransfer.setData('text/plain',item);
+});
+function highlightExerciseDrop(e){
+ const row=e.target.closest?.('[data-reorder-row]');
+ if(!draggedExercise||!row||row.dataset.context!==draggedExercise.context||row.dataset.item===draggedExercise.item){
+  highlightedExercise?.classList.remove('drop-target');highlightedExercise=null;return;
+ }
+ e.preventDefault();
+ if(e.dataTransfer)e.dataTransfer.dropEffect='move';
+ if(highlightedExercise!==row){
+  highlightedExercise?.classList.remove('drop-target');
+  highlightedExercise=row;row.classList.add('drop-target');
+ }
+}
+document.addEventListener('dragenter',highlightExerciseDrop);
+document.addEventListener('dragover',highlightExerciseDrop);
+document.addEventListener('drop',e=>{
+ const row=e.target.closest?.('[data-reorder-row]'),dragged=draggedExercise;
+ clearExerciseDrop();
+ if(!dragged||!row||row.dataset.context!==dragged.context)return;
+ e.preventDefault();
+ moveExercise(dragged.context,dragged.item,exerciseItems(dragged.context).findIndex(i=>i.id===row.dataset.item));
+});
+document.addEventListener('dragend',clearExerciseDrop);
 let finishingWorkout=false;
 function completedWorkout(draft,logbook=db){
  const record={id:draft.editingId||draft.id,planId:draft.planId,
@@ -565,7 +648,7 @@ async function finalizeWorkout(draft){
  finishingWorkout=true;main.inert=nav.inert=menu.inert=true;
  const button=main.querySelector?.('[data-a="save-session"]');
  const label=button?.textContent;
- if(button)button.textContent='Zapisywanie…';
+ if(button)button.textContent=localeText('Zapisywanie…','Saving…');
  try{
   const previousProgress=trainingProgress(db.history);
   const {record,next}=completedWorkout(draft);
@@ -574,8 +657,8 @@ async function finalizeWorkout(draft){
    db=next;
   }else{
    if(dirty&&!await sync()){
-    toast(blocked?'Konflikt wersji. Trening nadal jest w szkicu. Sprawdź zakładkę Konto.':
-     'Zapis w chmurze jest niedostępny. Trening nadal jest w szkicu.');
+    toast(blocked?localeText('Konflikt wersji. Trening nadal jest w szkicu. Sprawdź zakładkę Konto.','Version conflict. Your workout is still a draft. Open Account to resolve it.'):
+     localeText('Zapis w chmurze jest niedostępny. Trening nadal jest w szkicu.','Cloud saving is unavailable. Your workout is still a draft.'));
     return;
    }
    if(account!==owner||db.draft!==draft)return;
@@ -591,22 +674,22 @@ async function finalizeWorkout(draft){
     if(account!==owner||db.draft!==draft)return;
     const saved=server?.data?.history?.find(entry=>entry.id===record.id);
     if(!sameSavedWorkout(record,saved)||server.data.draft?.id===draft.id){
-     toast('Brak potwierdzenia zapisu. Trening nadal jest w szkicu.');
+     toast(localeText('Brak potwierdzenia zapisu. Trening nadal jest w szkicu.','Your save could not be confirmed. Your workout is still a draft.'));
      return;
     }
     owner.rev=server.rev;db=normalize(server.data);
    }
    dirty=blocked=false;
    try{localStorage.removeItem(pendingKey(owner))}catch{}
-   status('✓ Zapisano w chmurze');
+   status(()=>localeText('✓ Zapisano w chmurze','✓ Saved to the cloud'));
   }
   const progress=trainingProgress(db.history);
   const earned=draft.editingId?0:progress.total-previousProgress.total;
-  const reward=earned>0?' · +'+earned+' XP'+(progress.level>previousProgress.level?' · Poziom '+progress.level:''):'';
-  emom=null;go('history');toast((owner?'✓ Trening zapisany w chmurze.':'✓ Trening zapisany w tej przeglądarce.')+reward);
+  const reward=earned>0?' · +'+earned+' XP'+(progress.level>previousProgress.level?(' '+localeText('· Poziom','· Level')+' ')+progress.level:''):'';
+  emom=null;go('history');toast((owner?localeText('✓ Trening zapisany w chmurze.','✓ Workout saved to the cloud.'):localeText('✓ Trening zapisany w tej przeglądarce.','✓ Workout saved in this browser.'))+reward);
   if(!draft.editingId)playTimerSound(false,finishSoundFile);
  }catch{
-  toast('Nie udało się zapisać treningu. Wciąż jest otwarty jako szkic.');
+  toast(localeText('Nie udało się zapisać treningu. Wciąż jest otwarty jako szkic.','Your workout could not be saved. It is still open as a draft.'));
  }finally{
   finishingWorkout=false;main.inert=nav.inert=menu.inert=false;
   if(button?.isConnected)button.textContent=label;
@@ -619,21 +702,21 @@ function saveCompleted(){
  const draft=db.draft;
  if(!draft||finishingWorkout)return;
  if(!draft.items.length||draft.items.every(item=>!item.sets.length)){
-  toast('Dodaj przynajmniej jedno ćwiczenie i serię.');
+  toast(localeText('Dodaj przynajmniej jedno ćwiczenie i serię.','Add at least one exercise and one set.'));
   return;
  }
  if(emom?.draft===draft&&!emom.finished&&emom.paused===null)toggleEmom();
  const startedAt=validTimestamp(draft.startedAt);
  const endedAt=validTimestamp(draft.endedAt)??(draft.editingId?null:sessionNow());
  const unchecked=!draft.editingId&&draft.items.some(item=>item.sets.some(set=>!set.done));
- openModal(draft.editingId?'Zapisz zmiany':'Zapisz trening',
-  '<label>Data treningu<input type="date" id="workoutSaveDate" value="'+esc(draft.date)+'"></label>'+
-  '<div class="fields"><label>Rozpoczęcie<input type="datetime-local" step="1" id="workoutSaveStart" value="'+datetimeValue(startedAt)+'"></label>'+
-  '<label>Zakończenie<input type="datetime-local" step="1" id="workoutSaveEnd" value="'+datetimeValue(endedAt)+'"></label></div>'+
-  '<p><small>Czas treningu</small> <strong id="workoutSaveDuration">'+(workoutDuration(startedAt,endedAt)||'—')+'</strong></p>'+
-  (unchecked?'<p class="muted">Niezaznaczone serie też zostaną zapisane z wpisanymi wynikami.</p>':'')+
+ openModal(draft.editingId?localeText('Zapisz zmiany','Save changes'):localeText('Zapisz trening','Save workout'),
+  ('<label>'+localeText('Data treningu','Workout date')+'<input type="date" id="workoutSaveDate" value="')+esc(draft.date)+'"></label>'+
+  ('<div class="fields"><label>'+localeText('Rozpoczęcie','Started')+'<input type="datetime-local" step="1" id="workoutSaveStart" value="')+datetimeValue(startedAt)+'"></label>'+
+  ('<label>'+localeText('Zakończenie','Ended')+'<input type="datetime-local" step="1" id="workoutSaveEnd" value="')+datetimeValue(endedAt)+'"></label></div>'+
+  ('<p><small>'+localeText('Czas treningu','Workout time')+'</small> <strong id="workoutSaveDuration">')+(workoutDuration(startedAt,endedAt)||'—')+'</strong></p>'+
+  (unchecked?('<p class="muted">'+localeText('Niezaznaczone serie też zostaną zapisane z wpisanymi wynikami.','Unchecked sets will also be saved with the values you entered.')+'</p>'):'')+
   '<p class="workout-time-error" id="workoutTimeError" role="alert"></p>'+
-  btn('confirm-workout-save',draft.editingId?'Zapisz zmiany':'Zapisz trening','primary'),
+  btn('confirm-workout-save',draft.editingId?localeText('Zapisz zmiany','Save changes'):localeText('Zapisz trening','Save workout'),'primary'),
   {workout:draft,startedAt,endedAt});
 }
 function readWorkoutSaveTimes(){
@@ -653,10 +736,10 @@ async function confirmWorkoutSave(){
  if(!draft||draft!==db.draft||finishingWorkout)return;
  const date=$('workoutSaveDate').value,{startedAt,endedAt}=readWorkoutSaveTimes();
  const error=$('workoutTimeError');
- if(!validDate(date)){error.textContent='Wpisz prawidłową datę treningu.';return}
- if(Number.isNaN(startedAt)||Number.isNaN(endedAt)){error.textContent='Sprawdź datę i godzinę rozpoczęcia oraz zakończenia.';return}
+ if(!validDate(date)){error.textContent=localeText('Wpisz prawidłową datę treningu.','Enter a valid workout date.');return}
+ if(Number.isNaN(startedAt)||Number.isNaN(endedAt)){error.textContent=localeText('Sprawdź datę i godzinę rozpoczęcia oraz zakończenia.','Check the start and end dates and times.');return}
  if(startedAt!==null&&endedAt!==null&&endedAt<startedAt){
-  error.textContent='Zakończenie musi być po rozpoczęciu.';
+  error.textContent=localeText('Zakończenie musi być po rozpoczęciu.','The end time must be after the start time.');
   return;
  }
  Object.assign(draft,{date,startedAt,endedAt});
@@ -668,6 +751,11 @@ async function confirmWorkoutSave(){
 document.addEventListener('input',event=>{
  if(['workoutSaveDate','workoutSaveStart','workoutSaveEnd'].includes(event.target.id))refreshWorkoutTiming();
 });
+function restTimerLabel(label){
+ if(label==='Przerwa'||label==='Rest')return localeText('Przerwa','Rest');
+ if(label==='Przerwa między ćwiczeniami'||label==='Rest between exercises')return localeText('Przerwa między ćwiczeniami','Rest between exercises');
+ return label;
+}
 function timerStart(seconds,label='Przerwa'){seconds=num(seconds);if(!seconds)return;emom=null;prepareTimerSound();db.timer={end:Date.now()+seconds*1000,paused:0,label};persist();updateTimer()}
 function timerRemaining(){return db.timer?Math.max(0,db.timer.paused||Math.ceil((db.timer.end-Date.now())/1000)):0}
 let timerNotified=false;
@@ -702,28 +790,28 @@ function updateTimer(){
   advanceEmom();
   $('timer').classList.add('on');
   $('timerValue').textContent=restTime(emomLeft());
-  $('timerLabel').textContent=emom.finished?'EMOM zakończony':emom.paused!==null?'EMOM · pauza':'EMOM · do końca interwału';
+  $('timerLabel').textContent=emom.finished?localeText('EMOM zakończony','EMOM complete'):emom.paused!==null?localeText('EMOM · pauza','EMOM · paused'):localeText('EMOM · do końca interwału','EMOM · interval remaining');
   $('timerDetails').hidden=false;
   const target=emom.target;
   const setNumber=target.item.sets.indexOf(target.set)+1;
-  $('timerDetails').textContent=emom.finished?'0 serii do wykonania':
-   pendingEmomSets(emom.draft).length+' serii do wykonania'+(setNumber?' · '+target.item.name+' · seria '+setNumber:'');
+  $('timerDetails').textContent=emom.finished?localeText('0 serii do wykonania','0 sets remaining'):
+   pendingEmomSets(emom.draft).length+(' '+localeText('serii do wykonania','sets remaining'))+(setNumber?' · '+target.item.name+(' '+localeText('· seria','· set')+' ')+setNumber:'');
   $('timerAdd').hidden=$('timerSubtract').hidden=true;
-  $('timerToggle').textContent=emom.paused!==null?'Wznów':'Pauza';
+  $('timerToggle').textContent=emom.paused!==null?localeText('Wznów','Resume'):localeText('Pauza','Pause');
   $('timerToggle').disabled=emom.finished;
   return;
  }
  $('timerAdd').hidden=$('timerSubtract').hidden=false;$('timerDetails').hidden=true;
  const t=db.timer;syncRestAlarm(t);
  if(!t){$('timer').classList.remove('on');timerNotified=false;return}
- $('timer').classList.add('on');let left=timerRemaining();$('timerValue').textContent=restTime(left);$('timerLabel').textContent=left?t.label:'Koniec przerwy';$('timerToggle').textContent=t.paused?'Wznów':'Pauza';$('timerToggle').disabled=$('timerSubtract').disabled=!left;
+ $('timer').classList.add('on');let left=timerRemaining();$('timerValue').textContent=restTime(left);$('timerLabel').textContent=left?restTimerLabel(t.label):localeText('Koniec przerwy','Rest complete');$('timerToggle').textContent=t.paused?localeText('Wznów','Resume'):localeText('Pauza','Pause');$('timerToggle').disabled=$('timerSubtract').disabled=!left;
  if(left)timerNotified=false;
  else if(!timerNotified){
   const scheduled=restAlarm?.start!==undefined&&restAlarm.context.currentTime>=restAlarm.start-.05;
   if(document.hidden&&!scheduled)return;
   timerNotified=true;
   if(!scheduled){cancelRestAlarm();playTimerSound()}
-  toast('Czas przerwy minął!');try{navigator.vibrate?.([180,80,180])}catch{}
+  toast(localeText('Czas przerwy minął!','Rest is over!'));try{navigator.vibrate?.([180,80,180])}catch{}
  }
 }
 function autoRest(i,z){
@@ -731,7 +819,7 @@ function autoRest(i,z){
  const s=i.sets[z];if(!s||!s.done||!db.draft)return;
  if(s.superset){
  const group=db.draft.items.flatMap(j=>j.sets.map((set,k)=>({set,k}))).filter(x=>x.k===z&&x.set.superset.toUpperCase()===s.superset.toUpperCase());
- if(group.some(x=>!x.set.done)){toast('Superseria '+s.superset+' · kolejna seria');return}
+ if(group.some(x=>!x.set.done)){toast((localeText('Superseria','Superset')+' ')+s.superset+(' '+localeText('· kolejna seria','· next set')));return}
  }
  if(i.sets.some(set=>!set.done)){timerStart(s.rest,i.name);return}
  if(db.draft.items.some(item=>item!==i&&item.sets.some(set=>!set.done))){
@@ -743,35 +831,35 @@ async function savePlanNow(id,b){
  if(!p||b.disabled)return;
  const note=$('planSaved');
  const tell=message=>{if(note&&note.isConnected)note.textContent=message;toast(message)};
- b.disabled=true;b.textContent='Zapisywanie…';
+ b.disabled=true;b.textContent=localeText('Zapisywanie…','Saving…');
  try{
   if(!a){
-   if(!persist())return tell('Nie udało się zapisać planu w przeglądarce. Pobierz kopię JSON.');
-   tell('✓ Plan zapisany w tej przeglądarce.');
+   if(!persist())return tell(localeText('Nie udało się zapisać planu w przeglądarce. Pobierz kopię JSON.','The plan could not be saved in this browser. Download a JSON backup.'));
+   tell(localeText('✓ Plan zapisany w tej przeglądarce.','✓ Plan saved in this browser.'));
   }else{
-   if(blocked)return tell('Konflikt wersji. Otwórz Konto, aby wybrać wersję.');
+   if(blocked)return tell(localeText('Konflikt wersji. Otwórz Konto, aby wybrać wersję.','Version conflict. Open Account to choose a version.'));
    if(!dirty&&!pushing)changeCloud();
    clearTimeout(queued);
    const ok=await sync();
    if(account!==a)return;
-   if(!ok||dirty||blocked)return tell(blocked?'Konflikt wersji. Otwórz Konto, aby wybrać wersję.':'Brak potwierdzenia zapisu w chmurze. Sprawdź połączenie i spróbuj ponownie.');
-   tell('✓ Plan zapisany w chmurze.');
+   if(!ok||dirty||blocked)return tell(blocked?localeText('Konflikt wersji. Otwórz Konto, aby wybrać wersję.','Version conflict. Open Account to choose a version.'):localeText('Brak potwierdzenia zapisu w chmurze. Sprawdź połączenie i spróbuj ponownie.','Cloud save could not be confirmed. Check your connection and try again.'));
+   tell(localeText('✓ Plan zapisany w chmurze.','✓ Plan saved to the cloud.'));
   }
   if(b.isConnected)b.closest('.panel').querySelector('h2').textContent=p.name;
- }catch{tell('Brak potwierdzenia zapisu. Spróbuj ponownie.')}
- finally{b.disabled=false;b.textContent='Zapisz plan'}
+ }catch{tell(localeText('Brak potwierdzenia zapisu. Spróbuj ponownie.','Your save could not be confirmed. Try again.'))}
+ finally{b.disabled=false;b.textContent=localeText('Zapisz plan','Save plan')}
 }
 function handleField(el){
- if($('planSaved'))$('planSaved').textContent='Zmiany zapisują się automatycznie.';
+ if($('planSaved'))$('planSaved').textContent=localeText('Zmiany zapisują się automatycznie.','Changes save automatically.');
  const {context,field,set}=el.dataset;if(!field)return;
  const value=el.type==='checkbox'?el.checked:el.value;
  if(context==='draft-head'&&db.draft){db.draft[field]=value;persist();return}
  if(context==='plan-head'){let p=planBy(el.dataset.id);if(p){p.name=value;persist()}return}
- if(context==='report'){report[field]=value;const r=reportRows();$('report-count').textContent=r.length+' wierszy · jedna seria w każdym wierszu';$('report-preview').innerHTML=reportPreview(r);return}
+ if(context==='report'){report[field]=value;const r=reportRows();$('report-count').textContent=r.length+(' '+localeText('wierszy · jedna seria w każdym wierszu','rows · one set per row'));$('report-preview').innerHTML=reportPreview(r);return}
  const i=contextItem(el);if(!i)return;
  if(field==='video'){
   const url=videoUrl(value);
-  el.setCustomValidity(String(value).trim()&&!url?'Wpisz pełny adres HTTPS.':'');
+  el.setCustomValidity(String(value).trim()&&!url?localeText('Wpisz pełny adres HTTPS.','Enter a complete HTTPS address.'):'');
   if(el.validationMessage)return;
   i.video=url;
   const preview=el.closest('.full')?.querySelector('[data-video-preview]');
@@ -780,10 +868,10 @@ function handleField(el){
   return;
  }
  if(set!==undefined){const s=i.sets[Number(set)];if(!s)return;
- if(field==='done'){s.done=value;persist();if(value)autoRest(i,Number(set));const done=db.draft.items.reduce((n,x)=>n+x.sets.filter(s=>s.done).length,0);if($('progress-count'))$('progress-count').textContent=done+' / '+totalSets(db.draft.items)+' wykonanych serii';el.closest('.set')?.classList.toggle('done',value);return}
+ if(field==='done'){s.done=value;persist();if(value)autoRest(i,Number(set));const done=db.draft.items.reduce((n,x)=>n+x.sets.filter(s=>s.done).length,0);if($('progress-count'))$('progress-count').textContent=done+' / '+totalSets(db.draft.items)+(' '+localeText('wykonanych serii','sets completed'));el.closest('.set')?.classList.toggle('done',value);return}
  if(field==='rest'){
   const seconds=parseRestTime(value);
-  el.setCustomValidity(seconds===null?'Podaj minuty lub czas w formacie min:s, np. 3:30.':'');
+  el.setCustomValidity(seconds===null?localeText('Podaj minuty lub czas w formacie min:s, np. 3:30.','Enter whole minutes or use minutes and seconds, e.g. 3:30.'):'');
   if(seconds===null){el.reportValidity();return}
   s.rest=seconds;el.value=restTime(seconds);persist();return;
  }
@@ -794,8 +882,8 @@ function handleField(el){
 function backup(){download(new Blob([JSON.stringify({app:'Glowacs Training App',version:2,exportedAt:new Date().toISOString(),data:db},null,2)],{type:'application/json'}),'glowacs-backup-'+today()+'.json')}
 function download(blob,name){const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),2000)}
 function safeCell(v){return typeof v==='string'&&/^[\s\uFEFF]*[=+\-@]/.test(v)?"'"+v:v}
-function toCSV(rows){return '\uFEFF'+[headers,...rows].map(row=>row.map(v=>'"'+String(safeCell(v)??'').replace(/"/g,'""')+'"').join(',')).join('\r\n')}
-function toTSV(rows){return [headers,...rows].map(row=>row.map(v=>String(safeCell(v)??'').replace(/[\r\n\t]/g,' ')).join('\t')).join('\n')}
+function toCSV(rows){return '\uFEFF'+[reportHeaders(),...rows].map(row=>row.map(v=>'"'+String(safeCell(v)??'').replace(/"/g,'""')+'"').join(',')).join('\r\n')}
+function toTSV(rows){return [reportHeaders(),...rows].map(row=>row.map(v=>String(safeCell(v)??'').replace(/[\r\n\t]/g,' ')).join('\t')).join('\n')}
 async function copyText(s){try{await navigator.clipboard.writeText(s);return true}catch{const ta=document.createElement('textarea');ta.value=s;ta.style.cssText='position:fixed;left:0;top:0;opacity:.01';document.body.append(ta);ta.focus();ta.select();let ok=false;try{ok=document.execCommand('copy')}catch{}ta.remove();return ok}}
 const encoder=new TextEncoder(), xml=s=>String(s??'').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g,'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[c]));
 function column(n){let out='';for(n++;n;n=Math.floor((n-1)/26))out=String.fromCharCode(65+(n-1)%26)+out;return out}
@@ -810,8 +898,8 @@ function zipStore(files){
  return new Blob([...locals,...central,end],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'})
 }
 function xlsx(rows){
- const all=[headers,...rows],by=new Map();for(const r of rows){const key=[r[0],r[1],r[2]].join('\u0000');let v=by.get(key);if(!v){v={date:r[0],type:r[1],name:r[2],sets:0,reps:0,seconds:0};by.set(key,v)}v.sets++;v.reps+=Number(r[7]||0);v.seconds+=Number(r[8]||0)}
- const summary=[['Data','Typ wpisu','Trening','Serie','Powtórzenia','Czas izometrii (s)'],...[...by.values()].map(v=>[v.date,v.type,v.name,v.sets,v.reps,v.seconds])];
+ const all=[reportHeaders(),...rows],by=new Map();for(const r of rows){const key=[r[0],r[1],r[2]].join('\u0000');let v=by.get(key);if(!v){v={date:r[0],type:r[1],name:r[2],sets:0,reps:0,seconds:0};by.set(key,v)}v.sets++;v.reps+=Number(r[7]||0);v.seconds+=Number(r[8]||0)}
+ const summary=[[localeText('Data','Date'),localeText('Typ wpisu','Entry type'),localeText('Trening','Workout'),localeText('Serie','Sets'),localeText('Powtórzenia','Reps'),localeText('Czas izometrii (s)','Hold time (s)')],...[...by.values()].map(v=>[v.date,v.type,v.name,v.sets,v.reps,v.seconds])];
  const decl='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>',ns='http://schemas.openxmlformats.org/spreadsheetml/2006/main',rel='http://schemas.openxmlformats.org/officeDocument/2006/relationships',pkg='http://schemas.openxmlformats.org/package/2006/relationships';
  function sheet(data,widths){const end=column(data[0].length-1)+data.length;return decl+'<worksheet xmlns="'+ns+'"><dimension ref="A1:'+end+'"/><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>'+widths.map((w,i)=>'<col min="'+(i+1)+'" max="'+(i+1)+'" width="'+w+'" customWidth="1"/>').join('')+'</cols><sheetData>'+data.map((r,i)=>'<row r="'+(i+1)+'">'+r.map((v,k)=>{const a=column(k)+(i+1),style=i===0?' s="1"':'';return typeof v==='number'&&Number.isFinite(v)?'<c r="'+a+'"'+style+'><v>'+v+'</v></c>':'<c r="'+a+'"'+style+' t="inlineStr"><is><t xml:space="preserve">'+xml(v)+'</t></is></c>'}).join('')+'</row>').join('')+'</sheetData><autoFilter ref="A1:'+end+'"/></worksheet>'}
  return zipStore({
@@ -825,11 +913,11 @@ function xlsx(rows){
  })
 }
 async function exportReport(format){
- const rows=reportRows();if(!rows.length){toast('Brak danych do eksportu.');return}
+ const rows=reportRows();if(!rows.length){toast(localeText('Brak danych do eksportu.','No data to export.'));return}
  const name='glowacs-'+(report.source==='templates'?'plany':(report.from||'od')+'_'+(report.to||'do'));
- if(format==='csv'){download(new Blob([toCSV(rows)],{type:'text/csv;charset=utf-8'}),name+'.csv');toast('Raport CSV gotowy')}
- else if(format==='xlsx'){download(xlsx(rows),name+'.xlsx');toast('Raport Excel gotowy')}
- else{const copied=await copyText(toTSV(rows));openModal('Google Sheets',(copied?'<p>Dane skopiowane. Otwórz nowy arkusz, wybierz komórkę A1 i wklej dane.</p>':'<p>Nie udało się skopiować danych. Pobierz CSV i zaimportuj go do Google Sheets.</p>')+'<a class="btn primary" href="https://sheets.google.com/create" target="_blank" rel="noopener noreferrer">Otwórz Google Sheets ↗</a>'+btn('csv','Pobierz CSV'))}
+ if(format==='csv'){download(new Blob([toCSV(rows)],{type:'text/csv;charset=utf-8'}),name+'.csv');toast(localeText('Raport CSV gotowy','CSV report ready'))}
+ else if(format==='xlsx'){download(xlsx(rows),name+'.xlsx');toast(localeText('Raport Excel gotowy','Excel report ready'))}
+ else{const copied=await copyText(toTSV(rows));openModal('Google Sheets',(copied?('<p>'+localeText('Dane skopiowane. Otwórz nowy arkusz, wybierz komórkę A1 i wklej dane.','Data copied. Open a new sheet, select cell A1 and paste.')+'</p>'):('<p>'+localeText('Nie udało się skopiować danych. Pobierz CSV i zaimportuj go do Google Sheets.','Your data could not be copied. Download the CSV and import it into Google Sheets.')+'</p>'))+('<a class="btn primary" href="https://sheets.google.com/create" target="_blank" rel="noopener noreferrer">'+localeText('Otwórz Google Sheets ↗','Open Google Sheets ↗')+'</a>')+btn('csv',localeText('Pobierz CSV','Download CSV')))}
 }
 document.addEventListener('input',e=>{
  const el=e.target;
@@ -850,6 +938,7 @@ document.addEventListener('click',async e=>{
  const a=b.dataset.a,id=b.dataset.id,c=b.dataset.context,date=b.dataset.date;
  try{
  switch(a){
+ case 'toggle-language':toggleLanguage();break;
  case 'toggle-menu':toggleMenu();break;
  case 'guest-hide':hideGuestNotice();b.closest('.guest-info')?.remove();break;
  case 'guest-signup':case 'show-signup':showAuth('signup');break;
@@ -864,11 +953,11 @@ document.addEventListener('click',async e=>{
  case 'start-date':begin('',calDay);break;
  case 'start-scheduled':{const s=db.schedule.find(x=>x.id===id);if(s)begin(s.planId,s.date,null,s.id);break}
  case 'save-plan':await savePlanNow(id,b);break;
- case 'new-plan':promptName('Nowy plan','',name=>{const p={id:uid(),name,items:[]};db.plans.push(p);planOpen=p.id;persist();render()});break;
- case 'confirm-name':{const name=$('modalName').value.trim();if(!name){toast('Podaj nazwę.');return}const fn=modalState.saveName;closeModal();fn?.(name);break}
+ case 'new-plan':promptName(localeText('Nowy plan','New plan'),'',name=>{const p={id:uid(),name,items:[]};db.plans.push(p);planOpen=p.id;persist();render()});break;
+ case 'confirm-name':{const name=$('modalName').value.trim();if(!name){toast(localeText('Podaj nazwę.','Enter a name.'));return}const fn=modalState.saveName;closeModal();fn?.(name);break}
  case 'toggle-plan':planOpen=planOpen===id?'':id;render();break;
- case 'clone-plan':{let p=planBy(id);if(p){const clone={id:uid(),name:p.name+' (kopia)',items:cp(p.items).map(i=>({...i,id:uid()}))};db.plans.push(clone);planOpen=clone.id;persist();render();toast('Plan skopiowany')}break}
- case 'delete-plan':confirmBox('Usunąć plan?','Plan oraz jego zaplanowane wystąpienia zostaną usunięte. Historia pozostanie.',()=>{db.plans=db.plans.filter(p=>p.id!==id);db.schedule=db.schedule.filter(s=>s.planId!==id);if(planOpen===id)planOpen='';persist();render()});break;
+ case 'clone-plan':{let p=planBy(id);if(p){const clone={id:uid(),name:p.name+(' '+localeText('(kopia)','(copy)')),items:cp(p.items).map(i=>({...i,id:uid()}))};db.plans.push(clone);planOpen=clone.id;persist();render();toast(localeText('Plan skopiowany','Plan duplicated'))}break}
+ case 'delete-plan':confirmBox(localeText('Usunąć plan?','Delete this plan?'),localeText('Plan oraz jego zaplanowane wystąpienia zostaną usunięte. Historia pozostanie.','The plan and its scheduled sessions will be deleted. Your workout history will be kept.'),()=>{db.plans=db.plans.filter(p=>p.id!==id);db.schedule=db.schedule.filter(s=>s.planId!==id);if(planOpen===id)planOpen='';persist();render()});break;
  case 'pick':openPicker(c);break;
  case 'choose-exercise':{const ex=exBy(id);if(ex)addToContext(ex,modalState.context);break}
  case 'new-pick':publicForm($('pickerSearch').value.trim(),modalState.context);break;
@@ -882,13 +971,23 @@ document.addEventListener('click',async e=>{
  case 'save-global-edit':saveSharedExercise(b);break;
  case 'remove-global':removeGlobal(id);break;
  case 'edit-exercise':editExercise(exBy(id));break;
- case 'save-exercise':{const name=$('modalName').value.trim();if(!name){toast('Podaj nazwę ćwiczenia.');return}const {exercise,context}=modalState;
- if(db.exercises.some(e=>e.name.toLowerCase()===name.toLowerCase()&&e.id!==exercise?.id)){toast('Ćwiczenie o tej nazwie już istnieje.');return}
+ case 'save-exercise':{const name=$('modalName').value.trim();if(!name){toast(localeText('Podaj nazwę ćwiczenia.','Enter an exercise name.'));return}const {exercise,context}=modalState;
+ if(db.exercises.some(e=>e.name.toLowerCase()===name.toLowerCase()&&e.id!==exercise?.id)){toast(localeText('Ćwiczenie o tej nazwie już istnieje.','An exercise with this name already exists.'));return}
  const ex={id:exercise?.id||uid(),name,mode:$('modalMode').value,desc:$('modalDesc').value,muscles:$('modalMuscles').value.trim()};
  if(exercise){Object.assign(exercise,ex);for(const p of db.plans)for(const i of p.items)if(i.exerciseId===ex.id)i.name=ex.name}else db.exercises.push(ex);
- persist();if(context){addToContext(ex,context)}else{closeModal();render();toast('Ćwiczenie zapisane')}break}
- case 'delete-exercise':confirmBox('Usunąć ćwiczenie z biblioteki?','Wpisy w istniejących planach i historii pozostaną.',()=>{db.exercises=db.exercises.filter(e=>e.id!==id);persist();render()});break;
+ persist();if(context){addToContext(ex,context)}else{closeModal();render();toast(localeText('Ćwiczenie zapisane','Exercise saved'))}break}
+ case 'delete-exercise':confirmBox(localeText('Usunąć ćwiczenie z biblioteki?','Delete this exercise from the library?'),localeText('Wpisy w istniejących planach i historii pozostaną.','Existing entries in plans and workout history will be kept.'),()=>{db.exercises=db.exercises.filter(e=>e.id!==id);persist();render()});break;
  case 'add-set':{const i=contextItem(b);if(i){i.sets.push(i.sets.length?{...i.sets.at(-1),done:false}:defaultSet(i.mode));persist();render()}break}
+ case 'move-exercise':{
+  const {item,step}=b.dataset;
+  const position=exerciseItems(c).findIndex(i=>i.id===item);
+  if(moveExercise(c,item,position+Number(step))){
+   const row=Array.from($('main').querySelectorAll('[data-reorder-row]')).find(row=>row.dataset.context===c&&row.dataset.item===item);
+   const controls=Array.from(row?.querySelectorAll('[data-a="move-exercise"]:enabled')||[]);
+   (controls.find(control=>control.dataset.step===step)||controls[0])?.focus();
+  }
+  break;
+ }
  case 'delete-set':{const i=contextItem(b);if(i){i.sets.splice(Number(b.dataset.set),1);persist();render()}break}
  case 'delete-item':{const target=c==='draft'?db.draft:planBy(c);if(target){target.items=target.items.filter(i=>i.id!==b.dataset.item);persist();render()}break}
  case 'save-session':saveCompleted();break;
@@ -896,15 +995,15 @@ document.addEventListener('click',async e=>{
  case 'discard-session':{
   if(finishingWorkout||!db.draft)break;
   const editing=!!db.draft.editingId;
-  confirmBox(editing?'Anulować edycję?':'Porzucić trening?',
-   editing?'Zmiany w szkicu zostaną usunięte. Wpis w Historii pozostanie.':'Szkic zostanie usunięty.',
+  confirmBox(editing?localeText('Anulować edycję?','Cancel editing?'):localeText('Porzucić trening?','Discard this workout?'),
+   editing?localeText('Zmiany w szkicu zostaną usunięte. Wpis w Historii pozostanie.','Draft changes will be discarded. The entry in History will be kept.'):localeText('Szkic zostanie usunięty.','The draft will be deleted.'),
    ()=>{db.draft=null;db.timer=null;emom=null;persist();render()});
   break;
  }
  case 'history-to-plan':{
   const workout=db.history.find(h=>h.id===id);
   if(!workout?.items.length)break;
-  promptName('Zapisz trening jako plan',workout.name,name=>{
+  promptName(localeText('Zapisz trening jako plan','Save workout as a plan'),workout.name,name=>{
    const plan={id:uid(),name,items:cp(workout.items).map(item=>({...item,id:uid(),sets:item.sets.map(set=>({...set,done:false}))}))};
    db.plans.push(plan);persist();planOpen=plan.id;go('plans');
   });
@@ -912,13 +1011,13 @@ document.addEventListener('click',async e=>{
  }
  case 'repeat-history':repeatFreeWorkout(db.history.find(h=>h.id===id));break;
  case 'edit-history':{const h=db.history.find(h=>h.id===id);if(h)begin(h.planId,h.date,h);break}
- case 'delete-history':confirmBox('Usunąć zapis treningu?','Ten wpis zniknie z historii i statystyk.',()=>{db.history=db.history.filter(h=>h.id!==id);persist();render()});break;
+ case 'delete-history':confirmBox(localeText('Usunąć zapis treningu?','Delete this workout?'),localeText('Ten wpis zniknie z historii i statystyk.','This workout will be removed from History and Progress.'),()=>{db.history=db.history.filter(h=>h.id!==id);persist();render()});break;
  case 'select-day':calDay=date;calMonth=date.slice(0,7);render();break;
  case 'today':calDay=today();calMonth=calDay.slice(0,7);render();break;
  case 'month-prev':case 'month-next':{const d=parseDate(calMonth+'-01');d.setMonth(d.getMonth()+(a==='month-prev'?-1:1));calMonth=iso(d).slice(0,7);calDay=calMonth+'-01';render();break}
  case 'schedule-date':scheduleModal('',calDay);break;
  case 'schedule-plan':scheduleModal(id,calDay);break;
- case 'save-schedule':{const date=$('modalDate').value,planId=$('modalPlan').value;if(!validDate(date)||!planBy(planId)){toast('Wybierz plan i prawidłową datę.');return}db.schedule.push({id:uid(),date,planId});persist();closeModal();calDay=date;calMonth=date.slice(0,7);go('calendar');toast('Trening zaplanowany');break}
+ case 'save-schedule':{const date=$('modalDate').value,planId=$('modalPlan').value;if(!validDate(date)||!planBy(planId)){toast(localeText('Wybierz plan i prawidłową datę.','Choose a plan and a valid date.'));return}db.schedule.push({id:uid(),date,planId});persist();closeModal();calDay=date;calMonth=date.slice(0,7);go('calendar');toast(localeText('Trening zaplanowany','Workout scheduled'));break}
  case 'delete-schedule':db.schedule=db.schedule.filter(s=>s.id!==id);persist();render();break;
  case 'export-day':report={from:date,to:date,plan:'',exercise:'',source:'both'};go('reports');break;
  case 'range-today':report.from=report.to=today();render();break;
@@ -927,7 +1026,7 @@ document.addEventListener('click',async e=>{
  case 'csv':case 'xlsx':case 'sheets':await exportReport(a);break;
  case 'backup':backup();break;
  case 'import':$('importFile').click();break;
- case 'start-rest':{const i=contextItem(b);if(i){if(emom?.draft===db.draft&&!emom?.finished&&emom)return toast('Zakończ EMOM, aby uruchomić zwykłą przerwę.');timerStart(i.sets[Number(b.dataset.set)]?.rest,i.name);}break}
+ case 'start-rest':{const i=contextItem(b);if(i){if(emom?.draft===db.draft&&!emom?.finished&&emom)return toast(localeText('Zakończ EMOM, aby uruchomić zwykłą przerwę.','End EMOM to start a regular rest.'));timerStart(i.sets[Number(b.dataset.set)]?.rest,i.name);}break}
  case 'custom-timer':timerSetup();break;
  case 'choose-rest':timerSetup('rest');break;
  case 'choose-emom':timerSetup('emom');break;
@@ -936,13 +1035,13 @@ document.addEventListener('click',async e=>{
   const picker=$('modal').querySelector('[data-rest-picker]');
   const seconds=saveRestPicker(picker);
   if(seconds===null)return;
-  if(!seconds){showRestPickerError(picker,'Ustaw przerwę dłuższą niż zero.');return}
+  if(!seconds){showRestPickerError(picker,localeText('Ustaw przerwę dłuższą niż zero.','Set a rest longer than zero.'));return}
   closeModal();timerStart(seconds,'Przerwa między ćwiczeniami');
   break;
  }
  case 'start-emom':{
   const seconds=Number($('modalEmom').value);
-  if(!beginEmom(seconds))return toast('Dodaj przynajmniej jedną niewykonaną serię.');
+  if(!beginEmom(seconds))return toast(localeText('Dodaj przynajmniej jedną niewykonaną serię.','Add at least one unfinished set.'));
   closeModal();prepareTimerSound();updateTimer();break;
  }
  case 'sound-preview':await playTimerSound(true);break;
@@ -955,7 +1054,7 @@ document.addEventListener('click',async e=>{
  case 'close-modal':closeModal();break;
  case 'confirm':{const fn=modalState.confirm;closeModal();fn?.();break}
  }
- }catch(err){console.error(err);toast('Coś poszło nie tak. Spróbuj ponownie.')}
+ }catch(err){console.error(err);toast(localeText('Coś poszło nie tak. Spróbuj ponownie.','Something went wrong. Try again.'))}
 });
 $('overlay').addEventListener('click',e=>{if(e.target===$('overlay'))closeModal()});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('overlay').classList.contains('on'))closeModal();
@@ -974,17 +1073,17 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('overlay').classL
  if(e.key==='Tab'&&$('overlay').classList.contains('on')){const all=[...$('modal').querySelectorAll('button:not(:disabled),input,select,textarea,a[href]')];if(all.length&&e.shiftKey&&document.activeElement===all[0]){e.preventDefault();all.at(-1).focus()}else if(all.length&&!e.shiftKey&&document.activeElement===all.at(-1)){e.preventDefault();all[0].focus()}}
 });
 $('importFile').addEventListener('change',async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
- try{const parsed=JSON.parse(await f.text()),raw=parsed.data||parsed,newDB=normalize(raw);if(!newDB)throw Error('Niepoprawny plik');
- confirmBox('Wczytać kopię zapasową?','Import zastąpi obecne dane. Przed potwierdzeniem możesz anulować i wyeksportować aktualną kopię JSON.',()=>{db=newDB;db.timer=null;planOpen='';report={from:'',to:'',plan:'',exercise:'',source:'history'};persist();go('session');toast('Kopia zapasowa wczytana')})
- }catch(err){toast('Nieprawidłowy plik JSON lub format kopii.')}
+ try{const parsed=JSON.parse(await f.text()),raw=parsed.data||parsed,newDB=normalize(raw);if(!newDB)throw Error(localeText('Niepoprawny plik','Invalid file'));
+ confirmBox(localeText('Wczytać kopię zapasową?','Restore backup?'),localeText('Import zastąpi obecne dane. Przed potwierdzeniem możesz anulować i wyeksportować aktualną kopię JSON.','Importing will replace your current data. You can cancel and export a JSON backup first.'),()=>{db=newDB;db.timer=null;planOpen='';report={from:'',to:'',plan:'',exercise:'',source:'history'};persist();go('session');toast(localeText('Kopia zapasowa wczytana','Backup restored'))})
+ }catch(err){toast(localeText('Nieprawidłowy plik JSON lub format kopii.','Invalid JSON file or backup format.'))}
 });
 </script>
 <script src="./supabase-2.121.0.js"></script>
-<script src="./team.js?v=sync1"></script>
+<script src="./team.js?v=language1"></script>
 <script src="./gym-exercises.js"></script>
-<script src="./exercise-muscles.js"></script>
+<script src="./exercise-muscles.js?v=language1"></script>
 <script>
-let catalog=[], catalogUser=null, catalogEpoch=0, catalogNotice='Pobieranie ćwiczeń…';
+let catalog=[], catalogUser=null, catalogEpoch=0, catalogNotice=()=>localeText('Pobieranie ćwiczeń…','Loading exercises…');
 let exerciseOverrides={};
 const exerciseProgressions=[{"id":"og-1-1","name":"Wall HS","group":"Handstands","levels":[1,2,3],"mode":"hold","builtin":true},{"id":"og-3-1","name":"Pike HeSPU","group":"Handstand Pushups","levels":[1],"mode":"reps","builtin":true},{"id":"og-9-1","name":"Tuck L-sit","group":"L, Str-L, V, Manna","levels":[1],"mode":"hold","builtin":true},{"id":"og-14-1","name":"German Hang","group":"Back Lever","levels":[1],"mode":"hold","builtin":true},{"id":"og-17-1","name":"Row Ecc","group":"Rows","levels":[1],"mode":"reps","builtin":true},{"id":"og-18-1","name":"Jump Pull-ups","group":"Pull-ups","levels":[1],"mode":"reps","builtin":true},{"id":"og-31-1","name":"Regular Pushups","group":"Pushups","levels":[1],"mode":"reps","builtin":true},{"id":"og-33-1","name":"PB Jump Dips","group":"Dips / OA Dips","levels":[1],"mode":"reps","builtin":true},{"id":"og-34-1","name":"Support Hold","group":"Ring Dips","levels":[1],"mode":"hold","builtin":true},{"id":"og-47-1","name":"Parallel Squat","group":"Squats","levels":[1],"mode":"reps","builtin":true},{"id":"og-49-1","name":"Glute Bridge","group":"Glute Bridge / Hip Thrusts","levels":[1],"mode":"reps","builtin":true},{"id":"og-50-1","name":"2 Leg hamstring slide","group":"Natural Ham Curl / Nordic Curl","levels":[1],"mode":"reps","builtin":true},{"id":"og-51-1","name":"Lunges","group":"Shrimp Squat","levels":[1],"mode":"reps","builtin":true},{"id":"og-53-1","name":"Floor tuck raises","group":"Hanging Leg Raises","levels":[1],"mode":"reps","builtin":true},{"id":"og-54-1","name":"Floor tuck raises","group":"Dragon Flag","levels":[1],"mode":"reps","builtin":true},{"id":"og-3-2","name":"Box HeSPU","group":"Handstand Pushups","levels":[2],"mode":"reps","builtin":true},{"id":"og-9-2","name":"1 Leg Bent L-sit","group":"L, Str-L, V, Manna","levels":[2],"mode":"hold","builtin":true},{"id":"og-14-2","name":"Skin the Cat","group":"Back Lever","levels":[2],"mode":"hold","builtin":true},{"id":"og-17-2","name":"Ring Rows","group":"Rows","levels":[2],"mode":"reps","builtin":true},{"id":"og-18-2","name":"Bar Pull-up Ecc","group":"Pull-ups","levels":[2],"mode":"reps","builtin":true},{"id":"og-20-2","name":"Weighted Pull-ups · Assisted Pull-ups","group":"Weighted Pull-ups","levels":[2],"mode":"reps","builtin":true},{"id":"og-21-2","name":"Kip Pull-ups","group":"Explosive Pull-ups","levels":[2],"mode":"reps","builtin":true},{"id":"og-31-2","name":"Diamond Pushups","group":"Pushups","levels":[2],"mode":"reps","builtin":true},{"id":"og-33-2","name":"PB Dips Ecc","group":"Dips / OA Dips","levels":[2],"mode":"reps","builtin":true},{"id":"og-34-2","name":"RTO Support","group":"Ring Dips","levels":[2],"mode":"hold","builtin":true},{"id":"og-35-2","name":"Weighted Dips · Assisted Dips","group":"Weighted Dips","levels":[2],"mode":"reps","builtin":true},{"id":"og-43-2","name":"25s Plank","group":"Ab Wheel","levels":[2],"mode":"hold","builtin":true},{"id":"og-47-2","name":"Full Squat","group":"Squats","levels":[2],"mode":"reps","builtin":true},{"id":"og-49-2","name":"Elevated Shld Hip Thrust","group":"Glute Bridge / Hip Thrusts","levels":[2],"mode":"reps","builtin":true},{"id":"og-50-2","name":"1 Leg hamstring slide ecc","group":"Natural Ham Curl / Nordic Curl","levels":[2],"mode":"reps","builtin":true},{"id":"og-51-2","name":"Split Squat (Chair)","group":"Shrimp Squat","levels":[2],"mode":"reps","builtin":true},{"id":"og-52-2","name":"Full tuck R Hypers","group":"Reverse Hyperextensions","levels":[2],"mode":"reps","builtin":true},{"id":"og-53-2","name":"FL straight leg raise","group":"Hanging Leg Raises","levels":[2],"mode":"reps","builtin":true},{"id":"og-54-2","name":"FL straight leg raise","group":"Dragon Flag","levels":[2],"mode":"reps","builtin":true},{"id":"og-3-3","name":"Wall HeSPU Ecc","group":"Handstand Pushups","levels":[3],"mode":"reps","builtin":true},{"id":"og-9-3","name":"L-sit","group":"L, Str-L, V, Manna","levels":[3],"mode":"hold","builtin":true},{"id":"og-14-3","name":"Tuck BL","group":"Back Lever","levels":[3],"mode":"hold","builtin":true},{"id":"og-17-3","name":"Wide Rows","group":"Rows","levels":[3],"mode":"reps","builtin":true},{"id":"og-18-3","name":"Bar Pull-ups","group":"Pull-ups","levels":[3],"mode":"reps","builtin":true},{"id":"og-21-3","name":"Bar Pull-ups","group":"Explosive Pull-ups","levels":[3],"mode":"reps","builtin":true},{"id":"og-27-3","name":"Frog Stand","group":"Planche (PB/FL)","levels":[3],"mode":"hold","builtin":true},{"id":"og-31-3","name":"Ring wide PU","group":"Pushups","levels":[3],"mode":"reps","builtin":true},{"id":"og-33-3","name":"PB Dips","group":"Dips / OA Dips","levels":[3],"mode":"reps","builtin":true},{"id":"og-34-3","name":"R Dips Ecc","group":"Ring Dips","levels":[3],"mode":"reps","builtin":true},{"id":"og-35-3","name":"Weighted Dips · Dips","group":"Weighted Dips","levels":[3],"mode":"reps","builtin":true},{"id":"og-40-3","name":"MU Negatives","group":"Muscle-ups / Inverted MUs","levels":[3],"mode":"reps","builtin":true},{"id":"og-43-3","name":"60s Plank","group":"Ab Wheel","levels":[3],"mode":"hold","builtin":true},{"id":"og-47-3","name":"Side to Side Squat","group":"Squats","levels":[3],"mode":"reps","builtin":true},{"id":"og-49-3","name":"1 Leg Glute Bridge","group":"Glute Bridge / Hip Thrusts","levels":[3],"mode":"reps","builtin":true},{"id":"og-50-3","name":"1 Leg hamstring slide","group":"Natural Ham Curl / Nordic Curl","levels":[3],"mode":"reps","builtin":true},{"id":"og-51-3","name":"Beginner Shrimp","group":"Shrimp Squat","levels":[3],"mode":"reps","builtin":true},{"id":"og-52-3","name":"90 Deg Bent Knee R Hypers","group":"Reverse Hyperextensions","levels":[3],"mode":"reps","builtin":true},{"id":"og-53-3","name":"Hang Bent Leg Toes to bar","group":"Hanging Leg Raises","levels":[3],"mode":"reps","builtin":true},{"id":"og-54-3","name":"Tuck Eccentric","group":"Dragon Flag","levels":[3],"mode":"reps","builtin":true},{"id":"og-1-4","name":"Free HS","group":"Handstands","levels":[4,5],"mode":"hold","builtin":true},{"id":"og-3-4","name":"Wall HeSPU","group":"Handstand Pushups","levels":[4],"mode":"reps","builtin":true},{"id":"og-9-4","name":"Straddle L-sit","group":"L, Str-L, V, Manna","levels":[4],"mode":"hold","builtin":true},{"id":"og-14-4","name":"Adv Tuck BL","group":"Back Lever","levels":[4],"mode":"hold","builtin":true},{"id":"og-15-4","name":"Tuck FL","group":"Front Lever","levels":[4],"mode":"hold","builtin":true},{"id":"og-17-4","name":"Archer Rows","group":"Rows","levels":[4],"mode":"reps","builtin":true},{"id":"og-18-4","name":"L-Pull-ups","group":"Pull-ups","levels":[4],"mode":"reps","builtin":true},{"id":"og-19-4","name":"R L-Pull-ups","group":"R Pull-ups + OAC","levels":[4],"mode":"reps","builtin":true},{"id":"og-21-4","name":"Kip Clap Pull-ups","group":"Explosive Pull-ups","levels":[4],"mode":"reps","builtin":true},{"id":"og-27-4","name":"SA Frog Stand","group":"Planche (PB/FL)","levels":[4],"mode":"hold","builtin":true},{"id":"og-28-4","name":"Frog Stand","group":"Rings Planche","levels":[4],"mode":"hold","builtin":true},{"id":"og-31-4","name":"Ring PU","group":"Pushups","levels":[4],"mode":"reps","builtin":true},{"id":"og-33-4","name":"L-Dips","group":"Dips / OA Dips","levels":[4],"mode":"reps","builtin":true},{"id":"og-34-4","name":"R Dips","group":"Ring Dips","levels":[4],"mode":"reps","builtin":true},{"id":"og-40-4","name":"Kipping MU","group":"Muscle-ups / Inverted MUs","levels":[4],"mode":"reps","builtin":true},{"id":"og-43-4","name":"1 Arm 1 Leg Plank","group":"Ab Wheel","levels":[4],"mode":"hold","builtin":true},{"id":"og-47-4","name":"Pistol","group":"Squats","levels":[4],"mode":"reps","builtin":true},{"id":"og-49-4","name":"Ele Shld 1 Leg Hip Thrust","group":"Glute Bridge / Hip Thrusts","levels":[4],"mode":"reps","builtin":true},{"id":"og-50-4","name":"Hip Hinge with Vertical Thighs","group":"Natural Ham Curl / Nordic Curl","levels":[4],"mode":"reps","builtin":true},{"id":"og-51-4","name":"Intermediate Shrimp","group":"Shrimp Squat","levels":[4],"mode":"reps","builtin":true},{"id":"og-52-4","name":"Full Reverse Hypers","group":"Reverse Hyperextensions","levels":[4],"mode":"reps","builtin":true},{"id":"og-53-4","name":"Hang Str Leg Toes to bar","group":"Hanging Leg Raises","levels":[4],"mode":"reps","builtin":true},{"id":"og-54-4","name":"Adv Tuck","group":"Dragon Flag","levels":[4],"mode":"reps","builtin":true},{"id":"og-59-4","name":"Natural leg extension","group":"Quad dominant moves","levels":[4],"mode":"reps","builtin":true},{"id":"og-61-4","name":"Shoulder in front of wrist","group":"Impossible dip","levels":[4],"mode":"reps","builtin":true},{"id":"og-2-5","name":"R Shld Std","group":"Rings HS","levels":[5],"mode":"hold","builtin":true},{"id":"og-3-5","name":"Wall HSPU","group":"Handstand Pushups","levels":[5],"mode":"reps","builtin":true},{"id":"og-6-5","name":"BA BB Press","group":"Press Handstands","levels":[5],"mode":"reps","builtin":true},{"id":"og-8-5","name":"Wall Str Press Ecc","group":"Straight Arm Press HS","levels":[5],"mode":"reps","builtin":true},{"id":"og-9-5","name":"RTO L-sit","group":"L, Str-L, V, Manna","levels":[5],"mode":"hold","builtin":true},{"id":"og-14-5","name":"Straddle BL","group":"Back Lever","levels":[5],"mode":"hold","builtin":true},{"id":"og-15-5","name":"Adv Tuck FL","group":"Front Lever","levels":[5],"mode":"hold","builtin":true},{"id":"og-16-5","name":"Tuck FL","group":"FL Rows","levels":[5],"mode":"reps","builtin":true},{"id":"og-17-5","name":"Archer-in-Rows","group":"Rows","levels":[5],"mode":"reps","builtin":true},{"id":"og-18-5","name":"Pullover","group":"Pull-ups","levels":[5],"mode":"reps","builtin":true},{"id":"og-19-5","name":"R Wide Pull-ups","group":"R Pull-ups + OAC","levels":[5],"mode":"reps","builtin":true},{"id":"og-21-5","name":"Non-Kip Clapping","group":"Explosive Pull-ups","levels":[5],"mode":"reps","builtin":true},{"id":"og-27-5","name":"Tuck PL","group":"Planche (PB/FL)","levels":[5],"mode":"hold","builtin":true},{"id":"og-28-5","name":"SA Frog Stand","group":"Rings Planche","levels":[5],"mode":"hold","builtin":true},{"id":"og-31-5","name":"RTO Pushups","group":"Pushups","levels":[5],"mode":"reps","builtin":true},{"id":"og-32-5","name":"Elevated OA PU","group":"One Arm Pushups","levels":[5],"mode":"reps","builtin":true},{"id":"og-33-5","name":"45 Deg Dips","group":"Dips / OA Dips","levels":[5],"mode":"reps","builtin":true},{"id":"og-34-5","name":"R L-Dips","group":"Ring Dips","levels":[5],"mode":"reps","builtin":true},{"id":"og-40-5","name":"Muscle-ups","group":"Muscle-ups / Inverted MUs","levels":[5],"mode":"reps","builtin":true},{"id":"og-41-5","name":"Two-Arm EL","group":"Elbow Levers","levels":[5],"mode":"hold","builtin":true},{"id":"og-42-5","name":"Tuck Flag","group":"Flag","levels":[5],"mode":"hold","builtin":true},{"id":"og-43-5","name":"Knees Ab Wheel","group":"Ab Wheel","levels":[5],"mode":"reps","builtin":true},{"id":"og-44-5","name":"RTO L-Sit","group":"Rings Full Statics","levels":[5],"mode":"hold","builtin":true},{"id":"og-46-5","name":"Felge Fwd Tuck to Support","group":"Rings Felge Skills","levels":[5],"mode":"reps","builtin":true},{"id":"og-49-5","name":"Weighted Hip Thrusts","group":"Glute Bridge / Hip Thrusts","levels":[5],"mode":"reps","builtin":true},{"id":"og-50-5","name":"Slow Eccentric to the Ground","group":"Natural Ham Curl / Nordic Curl","levels":[5],"mode":"reps","builtin":true},{"id":"og-51-5","name":"Advanced Shrimp","group":"Shrimp Squat","levels":[5],"mode":"reps","builtin":true},{"id":"og-52-5","name":"Weighted R. Hypers","group":"Reverse Hyperextensions","levels":[5],"mode":"reps","builtin":true},{"id":"og-53-5","name":"Windshield wipers / 360 HLR","group":"Hanging Leg Raises","levels":[5],"mode":"reps","builtin":true},{"id":"og-54-5","name":"One Leg / Straddle","group":"Dragon Flag","levels":[5],"mode":"reps","builtin":true},{"id":"og-57-5","name":"Incline pelican curl","group":"Bodyweight bicep curls","levels":[5],"mode":"reps","builtin":true},{"id":"og-59-5","name":"Sissy squat","group":"Quad dominant moves","levels":[5],"mode":"reps","builtin":true},{"id":"og-2-6","name":"R Strap HS","group":"Rings HS","levels":[6],"mode":"hold","builtin":true},{"id":"og-3-6","name":"Free HeSPU","group":"Handstand Pushups","levels":[6],"mode":"reps","builtin":true},{"id":"og-6-6","name":"L-Sit BA BB Press","group":"Press Handstands","levels":[6],"mode":"reps","builtin":true},{"id":"og-7-6","name":"Chair Press","group":"Rings Press HS","levels":[6],"mode":"reps","builtin":true},{"id":"og-8-6","name":"Ele Str Std Str Press","group":"Straight Arm Press HS","levels":[6],"mode":"reps","builtin":true},{"id":"og-9-6","name":"45 deg V-sit","group":"L, Str-L, V, Manna","levels":[6],"mode":"hold","builtin":true},{"id":"og-14-6","name":"Half Lay / 1 Leg BL","group":"Back Lever","levels":[6],"mode":"hold","builtin":true},{"id":"og-15-6","name":"Straddle FL","group":"Front Lever","levels":[6],"mode":"hold","builtin":true},{"id":"og-16-6","name":"Adv Tuck FL","group":"FL Rows","levels":[6],"mode":"reps","builtin":true},{"id":"og-17-6","name":"Str OA Rows","group":"Rows","levels":[6],"mode":"reps","builtin":true},{"id":"og-19-6","name":"R Wide L-Pull-ups","group":"R Pull-ups + OAC","levels":[6],"mode":"reps","builtin":true},{"id":"og-21-6","name":"L-Clap Pull-ups","group":"Explosive Pull-ups","levels":[6],"mode":"reps","builtin":true},{"id":"og-27-6","name":"Adv Tuck PL","group":"Planche (PB/FL)","levels":[6],"mode":"hold","builtin":true},{"id":"og-28-6","name":"Tuck PL","group":"Rings Planche","levels":[6],"mode":"hold","builtin":true},{"id":"og-29-6","name":"Tuck PL PU","group":"PB/FL PL Pushups","levels":[6],"mode":"reps","builtin":true},{"id":"og-31-6","name":"RTO Archer PU","group":"Pushups","levels":[6],"mode":"reps","builtin":true},{"id":"og-32-6","name":"Straddle OA PU","group":"One Arm Pushups","levels":[6],"mode":"reps","builtin":true},{"id":"og-33-6","name":"Wall BB OA Dips","group":"Dips / OA Dips","levels":[6],"mode":"reps","builtin":true},{"id":"og-34-6","name":"R Wide Dips","group":"Ring Dips","levels":[6],"mode":"reps","builtin":true},{"id":"og-40-6","name":"Wide / No FG MU","group":"Muscle-ups / Inverted MUs","levels":[6],"mode":"reps","builtin":true},{"id":"og-41-6","name":"R Two-Arm EL","group":"Elbow Levers","levels":[6],"mode":"hold","builtin":true},{"id":"og-42-6","name":"Adv Tuck Flag","group":"Flag","levels":[6],"mode":"hold","builtin":true},{"id":"og-43-6","name":"Ab Wheel Ramp","group":"Ab Wheel","levels":[6],"mode":"reps","builtin":true},{"id":"og-44-6","name":"RTO Str-L","group":"Rings Full Statics","levels":[6],"mode":"hold","builtin":true},{"id":"og-45-6","name":"Kip to Support","group":"Rings Kip Skills","levels":[6],"mode":"reps","builtin":true},{"id":"og-46-6","name":"Felge Fwd Pike / Felge Bwd Tuck","group":"Rings Felge Skills","levels":[6],"mode":"reps","builtin":true},{"id":"og-50-6","name":"Full Natural Ham Curl","group":"Natural Ham Curl / Nordic Curl","levels":[6],"mode":"reps","builtin":true},{"id":"og-51-6","name":"2 Hand Shrimp","group":"Shrimp Squat","levels":[6],"mode":"reps","builtin":true},{"id":"og-53-6","name":"Ankle Weight Toes to bar","group":"Hanging Leg Raises","levels":[6],"mode":"reps","builtin":true},{"id":"og-54-6","name":"Full Dragon Flag","group":"Dragon Flag","levels":[6],"mode":"reps","builtin":true},{"id":"og-57-6","name":"Pelican curl","group":"Bodyweight bicep curls","levels":[6],"mode":"reps","builtin":true},{"id":"og-59-6","name":"Matrix squat to floor","group":"Quad dominant moves","levels":[6],"mode":"reps","builtin":true},{"id":"og-2-7","name":"R HS","group":"Rings HS","levels":[7],"mode":"hold","builtin":true},{"id":"og-3-7","name":"Free HSPU","group":"Handstand Pushups","levels":[7],"mode":"reps","builtin":true},{"id":"og-4-7","name":"R Wide HSPU","group":"Rings HSPU","levels":[7],"mode":"reps","builtin":true},{"id":"og-6-7","name":"CR SB Press","group":"Press Handstands","levels":[7],"mode":"reps","builtin":true},{"id":"og-7-7","name":"Chair Illusion","group":"Rings Press HS","levels":[7],"mode":"reps","builtin":true},{"id":"og-8-7","name":"Str / Pike Std Press","group":"Straight Arm Press HS","levels":[7],"mode":"reps","builtin":true},{"id":"og-9-7","name":"75 deg V-sit","group":"L, Str-L, V, Manna","levels":[7],"mode":"hold","builtin":true},{"id":"og-14-7","name":"Full BL","group":"Back Lever","levels":[7],"mode":"hold","builtin":true},{"id":"og-15-7","name":"Half lay / 1 Leg FL","group":"Front Lever","levels":[7],"mode":"hold","builtin":true},{"id":"og-16-7","name":"Adv Tuck RC","group":"FL Rows","levels":[7],"mode":"reps","builtin":true},{"id":"og-17-7","name":"OA Rows","group":"Rows","levels":[7],"mode":"reps","builtin":true},{"id":"og-19-7","name":"R Archer Pull-ups","group":"R Pull-ups + OAC","levels":[7],"mode":"reps","builtin":true},{"id":"og-21-7","name":"Kip BTB Clap","group":"Explosive Pull-ups","levels":[7],"mode":"reps","builtin":true},{"id":"og-31-7","name":"RTO 40 Deg PPPU","group":"Pushups","levels":[7],"mode":"reps","builtin":true},{"id":"og-32-7","name":"Rings Str OA PU","group":"One Arm Pushups","levels":[7],"mode":"reps","builtin":true},{"id":"og-33-7","name":"Side BB OA Dips","group":"Dips / OA Dips","levels":[7],"mode":"reps","builtin":true},{"id":"og-34-7","name":"RTO 45 Deg Dips","group":"Ring Dips","levels":[7],"mode":"reps","builtin":true},{"id":"og-40-7","name":"Strict Bar MU","group":"Muscle-ups / Inverted MUs","levels":[7],"mode":"reps","builtin":true},{"id":"og-41-7","name":"OA Straddle EL","group":"Elbow Levers","levels":[7],"mode":"hold","builtin":true},{"id":"og-42-7","name":"Straddle Flag","group":"Flag","levels":[7],"mode":"hold","builtin":true},{"id":"og-43-7","name":"Ab Wheel Ecc","group":"Ab Wheel","levels":[7],"mode":"reps","builtin":true},{"id":"og-44-7","name":"Back Lever","group":"Rings Full Statics","levels":[7],"mode":"hold","builtin":true},{"id":"og-45-7","name":"Back Kip to Support","group":"Rings Kip Skills","levels":[7],"mode":"reps","builtin":true},{"id":"og-46-7","name":"Felge Bwd Pike to Support","group":"Rings Felge Skills","levels":[7],"mode":"reps","builtin":true},{"id":"og-50-7","name":"Ham Curl with Arms Overhead","group":"Natural Ham Curl / Nordic Curl","levels":[7],"mode":"reps","builtin":true},{"id":"og-51-7","name":"Elevated / Deficit Adv Shrimp","group":"Shrimp Squat","levels":[7],"mode":"reps","builtin":true},{"id":"og-54-7","name":"Dragon Flag · Weighted","group":"Dragon Flag","levels":[7],"mode":"reps","builtin":true},{"id":"og-57-7","name":"Feet elevated Pelican (Sup BL)","group":"Bodyweight bicep curls","levels":[7],"mode":"reps","builtin":true},{"id":"og-59-7","name":"Elevated Matrix squat","group":"Quad dominant moves","levels":[7],"mode":"reps","builtin":true},{"id":"og-61-7","name":"Shoulder behind wrist","group":"Impossible dip","levels":[7],"mode":"reps","builtin":true},{"id":"og-4-8","name":"R Strap HSPU","group":"Rings HSPU","levels":[8],"mode":"reps","builtin":true},{"id":"og-6-8","name":"BA SB Press","group":"Press Handstands","levels":[8],"mode":"reps","builtin":true},{"id":"og-7-8","name":"R BA BB Press","group":"Rings Press HS","levels":[8],"mode":"reps","builtin":true},{"id":"og-8-8","name":"L-sit / Str-L Str Press","group":"Straight Arm Press HS","levels":[8],"mode":"reps","builtin":true},{"id":"og-9-8","name":"100 deg V-sit","group":"L, Str-L, V, Manna","levels":[8],"mode":"hold","builtin":true},{"id":"og-14-8","name":"BL Pullout","group":"Back Lever","levels":[8],"mode":"reps","builtin":true},{"id":"og-15-8","name":"Full FL","group":"Front Lever","levels":[8],"mode":"hold","builtin":true},{"id":"og-16-8","name":"Straddle FL","group":"FL Rows","levels":[8],"mode":"reps","builtin":true},{"id":"og-19-8","name":"OAC Eccentric","group":"R Pull-ups + OAC","levels":[8],"mode":"reps","builtin":true},{"id":"og-21-8","name":"L-Slap Abs","group":"Explosive Pull-ups","levels":[8],"mode":"reps","builtin":true},{"id":"og-27-8","name":"Straddle PL","group":"Planche (PB/FL)","levels":[8],"mode":"hold","builtin":true},{"id":"og-28-8","name":"Adv Tuck PL","group":"Rings Planche","levels":[8],"mode":"hold","builtin":true},{"id":"og-29-8","name":"Adv Tuck PL PU","group":"PB/FL PL Pushups","levels":[8],"mode":"reps","builtin":true},{"id":"og-30-8","name":"Tuck PL PU","group":"Rings PL Pushups","levels":[8],"mode":"reps","builtin":true},{"id":"og-31-8","name":"RTO 60 Deg PPPU","group":"Pushups","levels":[8],"mode":"reps","builtin":true},{"id":"og-32-8","name":"Straight Body OA PU","group":"One Arm Pushups","levels":[8],"mode":"reps","builtin":true},{"id":"og-33-8","name":"Wall SB OA Dips","group":"Dips / OA Dips","levels":[8],"mode":"reps","builtin":true},{"id":"og-34-8","name":"RTO 75 Deg Dips","group":"Ring Dips","levels":[8],"mode":"reps","builtin":true},{"id":"og-40-8","name":"SFL MU ATPL / L-Sit MU","group":"Muscle-ups / Inverted MUs","levels":[8],"mode":"reps","builtin":true},{"id":"og-41-8","name":"OA SB EL","group":"Elbow Levers","levels":[8],"mode":"hold","builtin":true},{"id":"og-42-8","name":"Full Flag","group":"Flag","levels":[8],"mode":"hold","builtin":true},{"id":"og-43-8","name":"Full Ab Wheel","group":"Ab Wheel","levels":[8],"mode":"reps","builtin":true},{"id":"og-44-8","name":"Front Lever","group":"Rings Full Statics","levels":[8],"mode":"hold","builtin":true},{"id":"og-50-8","name":"Weighted Ham Curl","group":"Natural Ham Curl / Nordic Curl","levels":[8],"mode":"reps","builtin":true},{"id":"og-51-8","name":"Elevated / Deficit 2H Shrimp","group":"Shrimp Squat","levels":[8],"mode":"reps","builtin":true},{"id":"og-57-8","name":"Hefesto negative (BL pullout)","group":"Bodyweight bicep curls","levels":[8],"mode":"reps","builtin":true},{"id":"og-59-8","name":"One leg Matrix squat to horizontal","group":"Quad dominant moves","levels":[8],"mode":"reps","builtin":true},{"id":"og-60-8","name":"OA back lever","group":"One arm statics","levels":[8],"mode":"hold","builtin":true},{"id":"og-61-8","name":"Shoulder above elbow","group":"Impossible dip","levels":[8],"mode":"reps","builtin":true},{"id":"og-4-9","name":"R Free HSPU","group":"Rings HSPU","levels":[9],"mode":"reps","builtin":true},{"id":"og-6-9","name":"HS EL HS","group":"Press Handstands","levels":[9],"mode":"reps","builtin":true},{"id":"og-7-9","name":"R Dip to HS","group":"Rings Press HS","levels":[9],"mode":"reps","builtin":true},{"id":"og-8-9","name":"L-sit / Str-L Pike Press","group":"Straight Arm Press HS","levels":[9],"mode":"reps","builtin":true},{"id":"og-9-9","name":"120 deg V-sit","group":"L, Str-L, V, Manna","levels":[9],"mode":"hold","builtin":true},{"id":"og-14-9","name":"GH Pullout","group":"Back Lever","levels":[9],"mode":"reps","builtin":true},{"id":"og-15-9","name":"FL to Inverted","group":"Front Lever","levels":[9],"mode":"reps","builtin":true},{"id":"og-16-9","name":"Str FL RC","group":"FL Rows","levels":[9],"mode":"reps","builtin":true},{"id":"og-19-9","name":"OAC","group":"R Pull-ups + OAC","levels":[9],"mode":"reps","builtin":true},{"id":"og-21-9","name":"L-Slap Thighs","group":"Explosive Pull-ups","levels":[9],"mode":"reps","builtin":true},{"id":"og-22-9","name":"Cross Progressions","group":"Iron Cross","levels":[9],"mode":"hold","builtin":true},{"id":"og-27-9","name":"Planche (PB/FL) · Half Lay / 1 Leg","group":"Planche (PB/FL)","levels":[9],"mode":"hold","builtin":true},{"id":"og-31-9","name":"RTO Maltese PU","group":"Pushups","levels":[9],"mode":"reps","builtin":true},{"id":"og-32-9","name":"Rings SB OA PU","group":"One Arm Pushups","levels":[9],"mode":"reps","builtin":true},{"id":"og-33-9","name":"Side SB OA Dips","group":"Dips / OA Dips","levels":[9],"mode":"reps","builtin":true},{"id":"og-34-9","name":"RTO 90 Deg Dips","group":"Ring Dips","levels":[9],"mode":"reps","builtin":true},{"id":"og-40-9","name":"OA Straight MU","group":"Muscle-ups / Inverted MUs","levels":[9],"mode":"reps","builtin":true},{"id":"og-43-9","name":"Ab Wheel + 20 lbs","group":"Ab Wheel","levels":[9],"mode":"reps","builtin":true},{"id":"og-44-9","name":"R 90 Deg V-Sit","group":"Rings Full Statics","levels":[9],"mode":"hold","builtin":true},{"id":"og-45-9","name":"SA Kip to L-Sit","group":"Rings Kip Skills","levels":[9],"mode":"reps","builtin":true},{"id":"og-51-9","name":"Weighted Ele. Int. Shrimp","group":"Shrimp Squat","levels":[9],"mode":"reps","builtin":true},{"id":"og-57-9","name":"Hefesto (GH pullout)","group":"Bodyweight bicep curls","levels":[9],"mode":"reps","builtin":true},{"id":"og-58-9","name":"protracted VC on bars","group":"Victorian cross (VC) variations","levels":[9],"mode":"hold","builtin":true},{"id":"og-59-9","name":"Natural one leg extension","group":"Quad dominant moves","levels":[9],"mode":"reps","builtin":true},{"id":"og-1-10","name":"One Arm HS","group":"Handstands","levels":[10],"mode":"hold","builtin":true},{"id":"og-6-10","name":"PB Dip SB to HS","group":"Press Handstands","levels":[10],"mode":"reps","builtin":true},{"id":"og-7-10","name":"R BA SB Press","group":"Rings Press HS","levels":[10],"mode":"reps","builtin":true},{"id":"og-8-10","name":"R SA L-sit Str Press","group":"Straight Arm Press HS","levels":[10],"mode":"reps","builtin":true},{"id":"og-9-10","name":"140 deg V-sit","group":"L, Str-L, V, Manna","levels":[10],"mode":"hold","builtin":true},{"id":"og-14-10","name":"BA Pull-up to BL","group":"Back Lever","levels":[10],"mode":"reps","builtin":true},{"id":"og-15-10","name":"Hang Pull to Inv","group":"Front Lever","levels":[10],"mode":"reps","builtin":true},{"id":"og-16-10","name":"Full FL","group":"FL Rows","levels":[10],"mode":"reps","builtin":true},{"id":"og-19-10","name":"OAC+15 lbs","group":"R Pull-ups + OAC","levels":[10],"mode":"reps","builtin":true},{"id":"og-21-10","name":"Reg Slap Thighs","group":"Explosive Pull-ups","levels":[10],"mode":"reps","builtin":true},{"id":"og-22-10","name":"Iron Cross Hold","group":"Iron Cross","levels":[10],"mode":"hold","builtin":true},{"id":"og-28-10","name":"Straddle PL","group":"Rings Planche","levels":[10],"mode":"hold","builtin":true},{"id":"og-29-10","name":"Straddle PL PU","group":"PB/FL PL Pushups","levels":[10],"mode":"reps","builtin":true},{"id":"og-30-10","name":"Adv Tuck PL PU","group":"Rings PL Pushups","levels":[10],"mode":"reps","builtin":true},{"id":"og-31-10","name":"Wall PPPU","group":"Pushups","levels":[10],"mode":"reps","builtin":true},{"id":"og-34-10","name":"RTO 90 + 30 Dips","group":"Ring Dips","levels":[10],"mode":"reps","builtin":true},{"id":"og-40-10","name":"Felge Bwd SB to Support","group":"Muscle-ups / Inverted MUs","levels":[10],"mode":"reps","builtin":true},{"id":"og-43-10","name":"One Arm Ab Wheel","group":"Ab Wheel","levels":[10],"mode":"reps","builtin":true},{"id":"og-44-10","name":"Iron Cross / Str PL","group":"Rings Full Statics","levels":[10],"mode":"hold","builtin":true},{"id":"og-45-10","name":"SA Back Kip to Support","group":"Rings Kip Skills","levels":[10],"mode":"reps","builtin":true},{"id":"og-46-10","name":"Felge Fwd Straight to Support","group":"Rings Felge Skills","levels":[10],"mode":"reps","builtin":true},{"id":"og-57-10","name":"Back lever hefesto","group":"Bodyweight bicep curls","levels":[10],"mode":"reps","builtin":true},{"id":"og-58-10","name":"dragon press","group":"Victorian cross (VC) variations","levels":[10],"mode":"hold","builtin":true},{"id":"og-59-10","name":"One leg sissy squat to horizontal shin","group":"Quad dominant moves","levels":[10],"mode":"reps","builtin":true},{"id":"og-61-10","name":"Shoulder behind elbow","group":"Impossible dip","levels":[10],"mode":"reps","builtin":true},{"id":"og-7-11","name":"R HS EL HS","group":"Rings Press HS","levels":[11],"mode":"reps","builtin":true},{"id":"og-8-11","name":"R SA Str-L Str Press","group":"Straight Arm Press HS","levels":[11],"mode":"reps","builtin":true},{"id":"og-9-11","name":"155 deg V-sit","group":"L, Str-L, V, Manna","levels":[11],"mode":"hold","builtin":true},{"id":"og-14-11","name":"HS Lower to BL","group":"Back Lever","levels":[11],"mode":"reps","builtin":true},{"id":"og-15-11","name":"Circle FL","group":"Front Lever","levels":[11],"mode":"hold","builtin":true},{"id":"og-16-11","name":"FL RC","group":"FL Rows","levels":[11],"mode":"reps","builtin":true},{"id":"og-19-11","name":"OAC+25 lbs","group":"R Pull-ups + OAC","levels":[11],"mode":"reps","builtin":true},{"id":"og-21-11","name":"Non-Kip BTB Clap","group":"Explosive Pull-ups","levels":[11],"mode":"reps","builtin":true},{"id":"og-22-11","name":"Cross to Back Lever","group":"Iron Cross","levels":[11],"mode":"reps","builtin":true},{"id":"og-27-11","name":"Full PL","group":"Planche (PB/FL)","levels":[11],"mode":"hold","builtin":true},{"id":"og-31-11","name":"R Wall PPPU","group":"Pushups","levels":[11],"mode":"reps","builtin":true},{"id":"og-34-11","name":"RTO 90 + 50 Dips","group":"Ring Dips","levels":[11],"mode":"reps","builtin":true},{"id":"og-40-11","name":"FL MU Str PL","group":"Muscle-ups / Inverted MUs","levels":[11],"mode":"reps","builtin":true},{"id":"og-45-11","name":"Back Kip to Handstand","group":"Rings Kip Skills","levels":[11],"mode":"reps","builtin":true},{"id":"og-46-11","name":"Felge Bwd Straight to Support","group":"Rings Felge Skills","levels":[11],"mode":"reps","builtin":true},{"id":"og-57-11","name":"Archer hefesto","group":"Bodyweight bicep curls","levels":[11],"mode":"reps","builtin":true},{"id":"og-58-11","name":"VC on bars","group":"Victorian cross (VC) variations","levels":[11],"mode":"hold","builtin":true},{"id":"og-59-11","name":"One leg Matrix squat to floor (?)","group":"Quad dominant moves","levels":[11],"mode":"reps","builtin":true},{"id":"og-7-12","name":"R Dip SB to HS","group":"Rings Press HS","levels":[12],"mode":"reps","builtin":true},{"id":"og-8-12","name":"R SA Pike Press","group":"Straight Arm Press HS","levels":[12],"mode":"reps","builtin":true},{"id":"og-9-12","name":"170 deg V-sit","group":"L, Str-L, V, Manna","levels":[12],"mode":"hold","builtin":true},{"id":"og-27-12","name":"SA Str PL to HS","group":"Planche (PB/FL)","levels":[12],"mode":"reps","builtin":true},{"id":"og-28-12","name":"Rings Planche · Half Lay / 1 Leg","group":"Rings Planche","levels":[12],"mode":"hold","builtin":true},{"id":"og-29-12","name":"Half Lay / 1 Leg PL PU","group":"PB/FL PL Pushups","levels":[12],"mode":"reps","builtin":true},{"id":"og-30-12","name":"Straddle PL PU","group":"Rings PL Pushups","levels":[12],"mode":"reps","builtin":true},{"id":"og-31-12","name":"Wall Maltese PU","group":"Pushups","levels":[12],"mode":"reps","builtin":true},{"id":"og-34-12","name":"RTO 90 + 65 Dips","group":"Ring Dips","levels":[12],"mode":"reps","builtin":true},{"id":"og-40-12","name":"Felge Bwd SB to HS","group":"Muscle-ups / Inverted MUs","levels":[12],"mode":"reps","builtin":true},{"id":"og-46-12","name":"Felge Bwd SB to HS","group":"Rings Felge Skills","levels":[12],"mode":"reps","builtin":true},{"id":"og-57-12","name":"Hand on wrist hefesto","group":"Bodyweight bicep curls","levels":[12],"mode":"reps","builtin":true},{"id":"og-60-12","name":"OA front lever","group":"One arm statics","levels":[12],"mode":"hold","builtin":true},{"id":"og-9-13","name":"Manna","group":"L, Str-L, V, Manna","levels":[13],"mode":"hold","builtin":true},{"id":"og-22-13","name":"Iron Cross Pullouts","group":"Iron Cross","levels":[13],"mode":"reps","builtin":true},{"id":"og-31-13","name":"R Wall Maltese PU","group":"Pushups","levels":[13],"mode":"reps","builtin":true},{"id":"og-34-13","name":"RTO 90 + 75 Dips","group":"Ring Dips","levels":[13],"mode":"reps","builtin":true},{"id":"og-45-13","name":"SA kip to V-Sit/Cross/L-Cross","group":"Rings Kip Skills","levels":[13],"mode":"reps","builtin":true},{"id":"og-46-13","name":"Felge Fwd SA to Cross","group":"Rings Felge Skills","levels":[13],"mode":"reps","builtin":true},{"id":"og-58-13","name":"wide VC on bars","group":"Victorian cross (VC) variations","levels":[13],"mode":"hold","builtin":true},{"id":"og-60-13","name":"OA dragon press","group":"One arm statics","levels":[13],"mode":"hold","builtin":true},{"id":"og-22-14","name":"Hang Pull to Back Lever","group":"Iron Cross","levels":[14],"mode":"reps","builtin":true},{"id":"og-27-14","name":"R SA Str PL to HS","group":"Planche (PB/FL)","levels":[14],"mode":"reps","builtin":true},{"id":"og-28-14","name":"Full PL","group":"Rings Planche","levels":[14],"mode":"hold","builtin":true},{"id":"og-29-14","name":"Full PL PU","group":"PB/FL PL Pushups","levels":[14],"mode":"reps","builtin":true},{"id":"og-30-14","name":"Half Lay / 1 Leg PL PU","group":"Rings PL Pushups","levels":[14],"mode":"reps","builtin":true},{"id":"og-34-14","name":"RTO 90 + 82 Dips","group":"Ring Dips","levels":[14],"mode":"reps","builtin":true},{"id":"og-40-14","name":"SB Rotation to HS","group":"Muscle-ups / Inverted MUs","levels":[14],"mode":"reps","builtin":true},{"id":"og-44-14","name":"Full Planche","group":"Rings Full Statics","levels":[14],"mode":"hold","builtin":true},{"id":"og-45-14","name":"Back Kip to Cross/L-Cross","group":"Rings Kip Skills","levels":[14],"mode":"reps","builtin":true},{"id":"og-46-14","name":"Felge Fwd SA to Str PL","group":"Rings Felge Skills","levels":[14],"mode":"reps","builtin":true},{"id":"og-58-14","name":"floor VC one forearm","group":"Victorian cross (VC) variations","levels":[14],"mode":"hold","builtin":true},{"id":"og-22-15","name":"Butterfly Mount","group":"Iron Cross","levels":[15],"mode":"reps","builtin":true},{"id":"og-27-15","name":"R SA SB to HS","group":"Planche (PB/FL)","levels":[15],"mode":"reps","builtin":true},{"id":"og-34-15","name":"RTO 90 + 86 Dips","group":"Ring Dips","levels":[15],"mode":"reps","builtin":true},{"id":"og-40-15","name":"Butterfly Mount","group":"Muscle-ups / Inverted MUs","levels":[15],"mode":"reps","builtin":true},{"id":"og-45-15","name":"Back Kip to Straddle PL","group":"Rings Kip Skills","levels":[15],"mode":"reps","builtin":true},{"id":"og-46-15","name":"Felge Fwd SA SB to HS","group":"Rings Felge Skills","levels":[15],"mode":"reps","builtin":true},{"id":"og-58-15","name":"ring VC","group":"Victorian cross (VC) variations","levels":[15],"mode":"hold","builtin":true},{"id":"og-61-15","name":"Kowalik dip (from PB VC)","group":"Impossible dip","levels":[15],"mode":"reps","builtin":true},{"id":"og-22-16","name":"Support to Hang to Cross","group":"Iron Cross","levels":[16],"mode":"reps","builtin":true},{"id":"og-27-16","name":"RSA PL to HS","group":"Planche (PB/FL)","levels":[16],"mode":"reps","builtin":true},{"id":"og-30-16","name":"Full PL PU","group":"Rings PL Pushups","levels":[16],"mode":"reps","builtin":true},{"id":"og-34-16","name":"RTO 90 + 88 Dips","group":"Ring Dips","levels":[16],"mode":"reps","builtin":true},{"id":"og-35-16","name":"Weighted Dips · Maltese (L17)","group":"Weighted Dips","levels":[16],"mode":"reps","builtin":true},{"id":"og-40-16","name":"(L17) Elevator","group":"Muscle-ups / Inverted MUs","levels":[16],"mode":"reps","builtin":true},{"id":"og-44-16","name":"Inverted Cross","group":"Rings Full Statics","levels":[16],"mode":"hold","builtin":true},{"id":"og-58-16","name":"floor VC on forearms","group":"Victorian cross (VC) variations","levels":[16],"mode":"hold","builtin":true},{"id":"og-60-16","name":"OA planche","group":"One arm statics","levels":[16],"mode":"hold","builtin":true}];
 const gymById=new Map(gymExercises.flatMap(exercise=>exercise.existingId?[[exercise.id,exercise],[exercise.existingId,exercise]]:[[exercise.id,exercise]]));
@@ -1045,7 +1144,7 @@ function combined(){
 function muscleFocus(exercise){
  if(Object.hasOwn(exerciseOverrides,exercise.id)&&isBuiltInExercise(exercise))return exerciseOverrides[exercise.id].muscles;
  const gym=gymById.get(exercise.id);
- return (exercise===gym?'':exercise.muscles)||catalogueMuscleFocus(exercise,gym);
+ return (exercise===gym?'':exercise.muscles)||catalogueMuscleFocus(exercise,gym,uiLanguage);
 }
 function isBuiltInExercise(exercise){return exercise.builtin||gymById.get(exercise.id)===exercise}
 function exerciseView(exercise){
@@ -1055,7 +1154,7 @@ function exerciseView(exercise){
 }
 function exerciseDetails(exercise){
  const muscles=muscleFocus(exercise),equipment=gymById.get(exercise.id)?.equipment;
- const details=[muscles&&'<strong>Pracujące mięśnie</strong> · '+esc(muscles),equipment&&'Sprzęt: '+esc(equipment)].filter(Boolean);
+ const details=[muscles&&('<strong>'+localeText('Pracujące mięśnie','Muscles worked')+'</strong> · ')+esc(muscles),equipment&&(localeText('Sprzęt:','Equipment:')+' ')+esc(equipment)].filter(Boolean);
  return details.length?'<p class="muted exercise-facts">'+details.join(' · ')+'</p>':'';
 }
 const exerciseSearchKey=value=>String(value||'').normalize('NFD').replace(/\p{M}/gu,'').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();
@@ -1079,16 +1178,16 @@ function matchExercises(query){
  return matches.sort((a,b)=>a.score-b.score||Number(!!standardExercise(b.exercise))-Number(!!standardExercise(a.exercise))).map(match=>match.exercise);
 }
 function exerciseLabel(e){
- const mode=e.mode==='hold'?'Izometria':'Powtórzenia';
- if(e.builtin)return 'Kalistenika · '+esc(e.group)+' · poziom '+e.levels.join(', ')+' · '+mode;
- if(e.id.startsWith('gym-'))return gymCategory+' · '+mode;
- return (catalog.includes(e)?'Publiczne':'Prywatne')+' · '+mode;
+ const mode=e.mode==='hold'?localeText('Izometria','Isometric hold'):localeText('Powtórzenia','Reps');
+ if(e.builtin)return (localeText('Kalistenika ·','Calisthenics ·')+' ')+esc(categoryLabel(e.group))+(' '+localeText('· poziom','· level')+' ')+e.levels.join(', ')+' · '+mode;
+ if(e.id.startsWith('gym-'))return categoryLabel(gymCategory)+' · '+mode;
+ return (catalog.includes(e)?localeText('Publiczne','Public'):localeText('Prywatne','Private'))+' · '+mode;
 }
 let libraryLimit=40,pickerLimit=30;
 function refreshLists(){
  if($('libraryItems'))applyLibraryFilters();
  if($('pickerList')&&$('pickerSearch')) pickerList($('pickerSearch').value);
- if($('catalogNotice')) $('catalogNotice').textContent=catalogNotice;
+ if($('catalogNotice')) $('catalogNotice').textContent=catalogNotice();
 }
 async function catalogCall(data,a){
  const token=a?await accountToken(a):undefined;
@@ -1108,9 +1207,9 @@ async function reloadCatalog(){
  if(publicList.status==='fulfilled'&&Array.isArray(publicList.value)){
   const list=publicList.value;
   catalog=list;
-  catalogNotice='Ćwiczenia wbudowane: '+(combined().length-db.exercises.length-list.length)+' · dodane przez społeczność: '+list.length;
+  catalogNotice=()=>(localeText('Ćwiczenia wbudowane:','Built-in exercises:')+' ')+(combined().length-db.exercises.length-list.length)+(' '+localeText('· dodane przez społeczność:','· added by the community:')+' ')+list.length;
  }else{
-  catalogNotice='Lista społeczności jest chwilowo niedostępna.';
+  catalogNotice=()=>localeText('Lista społeczności jest chwilowo niedostępna.','The community library is temporarily unavailable.');
  }
  refreshLists();
 }
@@ -1122,24 +1221,24 @@ function catalogControls(e){
  const data='data-id="'+esc(e.id)+'"';
  if(isBuiltInExercise(e)||catalog.includes(e)){
   if(!canEditShared(e))return '';
-  return '<div class="row">'+btn('edit-global','Edytuj','mini',data)+
-   (catalog.includes(e)?btn('remove-global','Usuń publiczne','mini danger',data):'')+'</div>';
+  return '<div class="row">'+btn('edit-global',localeText('Edytuj','Edit'),'mini',data)+
+   (catalog.includes(e)?btn('remove-global',localeText('Usuń publiczne','Remove public exercise'),'mini danger',data):'')+'</div>';
  }
- return btn('edit-exercise','Edytuj','mini',data)+btn('delete-exercise','Usuń','mini danger',data);
+ return btn('edit-exercise',localeText('Edytuj','Edit'),'mini',data)+btn('delete-exercise',localeText('Usuń','Delete'),'mini danger',data);
 }
 function editSharedExercise(exercise){
  if(!exercise||!canEditShared(exercise))return;
  const view=exerciseView(exercise);
- openModal('Edytuj ćwiczenie','<p class="muted">Zmiany będą widoczne w bibliotece dla wszystkich.</p>'+
-  '<label>Nazwa<input id="modalName" required maxlength="'+(isBuiltInExercise(exercise)?160:100)+'" value="'+esc(view.name)+'"></label>'+
-  muscleField(muscleFocus(exercise))+'<label>Opis (opcjonalny)<textarea id="modalDesc" maxlength="600">'+esc(view.desc||'')+'</textarea></label>'+
-  btn('save-global-edit','Zapisz zmiany','primary'),{sharedExercise:exercise.id});
+ openModal(localeText('Edytuj ćwiczenie','Edit exercise'),('<p class="muted">'+localeText('Zmiany będą widoczne w bibliotece dla wszystkich.','Everyone will see these changes in the library.')+'</p>')+
+  ('<label>'+localeText('Nazwa','Name')+'<input id="modalName" required maxlength="')+(isBuiltInExercise(exercise)?160:100)+'" value="'+esc(view.name)+'"></label>'+
+  muscleField(muscleFocus(exercise))+('<label>'+localeText('Opis (opcjonalny)','Description (optional)')+'<textarea id="modalDesc" maxlength="600">')+esc(view.desc||'')+'</textarea></label>'+
+  btn('save-global-edit',localeText('Zapisz zmiany','Save changes'),'primary'),{sharedExercise:exercise.id});
 }
 async function saveSharedExercise(button){
  const owner=account,state=modalState,exercise=exBy(state.sharedExercise);
  if(!exercise||!canEditShared(exercise)||button.disabled)return;
  const name=$('modalName').value.trim(),muscles=$('modalMuscles').value.trim(),desc=$('modalDesc').value.trim();
- if(!name)return toast('Podaj nazwę ćwiczenia.');
+ if(!name)return toast(localeText('Podaj nazwę ćwiczenia.','Enter an exercise name.'));
  button.disabled=true;
  try{
   const token=await accountToken(owner);
@@ -1150,20 +1249,20 @@ async function saveSharedExercise(button){
   if(isBuiltInExercise(exercise))exerciseOverrides={...exerciseOverrides,[exercise.id]:changed};
   else catalog=catalog.map(entry=>entry.id===exercise.id?changed:entry);
   if(state===modalState)closeModal();
-  refreshLists();toast('Zapisano zmiany w bibliotece.');reloadCatalog();
+  refreshLists();toast(localeText('Zapisano zmiany w bibliotece.','Library changes saved.'));reloadCatalog();
  }catch(e){
-  if(account===owner)toast(e.message.includes('duplicate key')?'Ta nazwa i typ są już w bibliotece.':cloudMessage(e));
+  if(account===owner)toast(e.message.includes('duplicate key')?localeText('Ta nazwa i typ są już w bibliotece.','The library already has an exercise with this name and type.'):cloudMessage(e));
  }finally{button.disabled=false}
 }
 function publicForm(name='',context){
- if(!account)return toast('Zaloguj się, aby dodać ćwiczenie.');
- openModal('Dodaj do wspólnej biblioteki','<p class="muted">Wpis będzie widoczny dla wszystkich, także dla gości.</p><label>Nazwa<input id="modalName" maxlength="100" value="'+esc(name)+'" placeholder="np. Podciąganie australijskie"></label><label>Typ<select id="modalMode"><option value="reps">Powtórzenia</option><option value="hold">Izometria (sekundy)</option></select></label>'+muscleField()+'<label>Opis (opcjonalny)<textarea maxlength="600" id="modalDesc" placeholder="Jak wykonać ćwiczenie?"></textarea></label>'+btn('publish-global',context?'Opublikuj i dodaj':'Opublikuj ćwiczenie','primary'),{context});
+ if(!account)return toast(localeText('Zaloguj się, aby dodać ćwiczenie.','Sign in to add an exercise.'));
+ openModal(localeText('Dodaj do wspólnej biblioteki','Add to the community library'),('<p class="muted">'+localeText('Wpis będzie widoczny dla wszystkich, także dla gości.','Everyone can see this exercise, including guests.')+'</p><label>'+localeText('Nazwa','Name')+'<input id="modalName" maxlength="100" value="')+esc(name)+('" placeholder="'+localeText('np. Podciąganie australijskie','e.g. inverted row')+'"></label><label>'+localeText('Typ','Type')+'<select id="modalMode"><option value="reps">'+localeText('Powtórzenia','Reps')+'</option><option value="hold">'+localeText('Izometria (sekundy)','Isometric hold (seconds)')+'</option></select></label>')+muscleField()+('<label>'+localeText('Opis (opcjonalny)','Description (optional)')+'<textarea maxlength="600" id="modalDesc" placeholder="'+localeText('Jak wykonać ćwiczenie?','How do you perform the exercise?')+'"></textarea></label>')+btn('publish-global',context?localeText('Opublikuj i dodaj','Publish and add'):localeText('Opublikuj ćwiczenie','Publish exercise'),'primary'),{context});
 }
 async function publishGlobal(button){
  const a=account,state=modalState,name=$('modalName').value.trim(),mode=$('modalMode').value,desc=$('modalDesc').value.trim(),muscles=$('modalMuscles').value.trim();
  if(!a||button.disabled)return;
- if(!name)return toast('Podaj nazwę ćwiczenia.');
- if(combined().some(e=>(isBuiltInExercise(e)||catalog.includes(e))&&e.mode===mode&&exerciseNameKey(exerciseView(e).name)===exerciseNameKey(name)))return toast('To ćwiczenie jest już w bibliotece.');
+ if(!name)return toast(localeText('Podaj nazwę ćwiczenia.','Enter an exercise name.'));
+ if(combined().some(e=>(isBuiltInExercise(e)||catalog.includes(e))&&e.mode===mode&&exerciseNameKey(exerciseView(e).name)===exerciseNameKey(name)))return toast(localeText('To ćwiczenie jest już w bibliotece.','This exercise is already in the library.'));
  button.disabled=true;
  try{
   const item=await catalogCall({op:'create',args:{name,mode,desc,muscles}},a);
@@ -1171,20 +1270,20 @@ async function publishGlobal(button){
   catalog=[item,...catalog.filter(x=>x.id!==item.id)];
   if(state===modalState){
    if(state.context)addToContext(item,state.context);
-   else {closeModal();if($('librarySearch'))$('librarySearch').value='';toast('Ćwiczenie jest już publiczne.')}
+   else {closeModal();if($('librarySearch'))$('librarySearch').value='';toast(localeText('Ćwiczenie jest już publiczne.','This exercise is already public.'))}
   }
   refreshLists();reloadCatalog();
  }catch(e){
-  toast(e.message.includes('duplicate key')?'Ta nazwa i typ są już w bibliotece.':e.message.includes('catalog_limit')?'Limit 30 ćwiczeń na godzinę. Spróbuj później.':cloudMessage(e));
+  toast(e.message.includes('duplicate key')?localeText('Ta nazwa i typ są już w bibliotece.','The library already has an exercise with this name and type.'):e.message.includes('catalog_limit')?localeText('Limit 30 ćwiczeń na godzinę. Spróbuj później.','You can add up to 30 exercises per hour. Try again later.'):cloudMessage(e));
  }finally{button.disabled=false}
 }
 function removeGlobal(id){
  const a=account,item=catalog.find(x=>x.id===id);
  if(!a||!item)return;
- confirmBox('Usunąć „'+item.name+'” ze wspólnej biblioteki?','Ćwiczenie zniknie z listy u wszystkich. Zapisane plany i treningi pozostaną.',async()=>{
+ confirmBox(localeText('Usunąć „','Remove “')+item.name+localeText('” ze wspólnej biblioteki?','” from the community library?'),localeText('Ćwiczenie zniknie z listy u wszystkich. Zapisane plany i treningi pozostaną.','The exercise will disappear from the library for everyone. Saved plans and workouts will stay.'),async()=>{
   try{
    await catalogCall({op:'remove',args:{id:id.slice(7)}},a);
-   catalog=catalog.filter(x=>x.id!==id);refreshLists();reloadCatalog();toast('Usunięto ze wspólnej biblioteki.');
+   catalog=catalog.filter(x=>x.id!==id);refreshLists();reloadCatalog();toast(localeText('Usunięto ze wspólnej biblioteki.','Removed from the community library.'));
   }catch(e){toast(cloudMessage(e))}
  });
 }
@@ -1207,9 +1306,9 @@ function sharedPage(){
  if(!account&&feedMode==='mine')feedMode='top';
  loadFeed();
  const filter=(id,label)=>socialBtn('filter',label,id,feedMode===id&&!sharedFocus?'mini primary':'mini');
- return heading('Plany społeczności','Ranking według polubień, następnie liczby pobrań.',socialBtn('plans','Moje plany'))+
- '<div class="panel stack"><div class="row">'+filter('top','Ranking')+filter('new','Najnowsze')+filter('templates','Plany startowe')+filter('cycle','Cykl 10 dni')+(account?filter('mine','Udostępnione przeze mnie'):'')+socialBtn('refresh','Odśwież')+'</div>'+
- (sharedFocus?'<small>Plan otwarty z linku</small>':'<label>Szukaj planu lub autora<input type="search" id="socialSearch" value="'+esc(feedQuery)+'" placeholder="np. Push"></label>')+'</div><div class="stack" id="socialList" aria-live="polite">Pobieranie planów…</div>';
+ return heading(localeText('Plany społeczności','Community plans'),localeText('Ranking według polubień, następnie liczby pobrań.','Ranked by likes, then by downloads.'),socialBtn('plans',localeText('Moje plany','My plans')))+
+ '<div class="panel stack"><div class="row">'+filter('top',localeText('Ranking','Leaderboard'))+filter('new',localeText('Najnowsze','Latest'))+filter('templates',localeText('Plany startowe','Starter plans'))+filter('cycle',localeText('Cykl 10 dni','10-day cycle'))+(account?filter('mine',localeText('Udostępnione przeze mnie','Shared by me')):'')+socialBtn('refresh',localeText('Odśwież','Refresh'))+'</div>'+
+ (sharedFocus?('<small>'+localeText('Plan otwarty z linku','Plan opened from a link')+'</small>'):('<label>'+localeText('Szukaj planu lub autora','Search plans or authors')+'<input type="search" id="socialSearch" value="')+esc(feedQuery)+('" placeholder="'+localeText('np. Push','e.g. Push')+'"></label>'))+('</div><div class="stack" id="socialList" aria-live="polite">'+localeText('Pobieranie planów…','Loading plans…')+'</div>');
 }
 async function loadFeed(){
  const version=++feedVersion;
@@ -1220,7 +1319,7 @@ async function loadFeed(){
   feedRows=rows.filter(p=>sharedFocus||(feedMode==='templates'?starterPlanIds.has(p.id):feedMode==='cycle'?p.title.startsWith('Cykl 10 dni · '):true)).map(p=>({...p,author:displayAlias(p.author)}));
   if(feedMode==='top')feedRows.sort((a,b)=>b.likes-a.likes||b.copies-a.copies);
   drawFeed();
- }catch(e){if(version===feedVersion&&$('socialList'))$('socialList').textContent='Nie udało się pobrać planów. Spróbuj odświeżyć listę.'}
+ }catch(e){if(version===feedVersion&&$('socialList'))$('socialList').textContent=localeText('Nie udało się pobrać planów. Spróbuj odświeżyć listę.','Could not load plans. Try refreshing the list.')}
 }
 function drawFeed(){
  if(!$('socialList'))return;
@@ -1228,41 +1327,41 @@ function drawFeed(){
  $('socialList').innerHTML=feedRows.map((p,n)=>{
   if(!(p.title+' '+p.author).toLowerCase().includes(query))return '';
   const rank=!sharedFocus&&feedMode==='top'?'<span class="tag">#'+(n+1)+'</span> ':'';
-  return '<article class="panel stack"><div class="row spread"><h2>'+rank+esc(p.title)+'</h2><small>'+(p.listed?'Publiczny':'Tylko z linkiem')+'</small></div><div>Autor: '+esc(p.author)+' · Ćwiczenia: '+p.count+'</div><div class="row"><span class="tag">♥ '+p.likes+'</span><small>Pobrania: '+p.copies+'</small></div><div class="row">'+
-   socialBtn('view','Zobacz plan',p.id,'primary')+socialBtn('link','Kopiuj link',p.id)+
-   (account&&!p.mine?socialBtn(p.liked?'unlike':'like',p.liked?'♥ Cofnij polubienie':'♡ Polub',p.id):'')+
-   (p.mine||account?.role==='admin'?socialBtn('withdraw','Wycofaj',p.id,'mini danger'):'')+'</div></article>';
- }).join('')||empty(sharedFocus?'Ten plan jest niedostępny lub został wycofany.':query?'Brak wyników.':feedMode==='templates'?'Plany startowe pojawią się po publikacji.':feedMode==='mine'?'Otwórz Moje plany i wybierz Udostępnij.':'Nie ma jeszcze publicznych planów. Udostępnij pierwszy w zakładce Plany.');
+  return '<article class="panel stack"><div class="row spread"><h2>'+rank+esc(p.title)+'</h2><small>'+(p.listed?localeText('Publiczny','Public'):localeText('Tylko z linkiem','Link only'))+('</small></div><div>'+localeText('Autor:','Author:')+' ')+esc(p.author)+(' '+localeText('· Ćwiczenia:','· Exercises:')+' ')+p.count+'</div><div class="row"><span class="tag">♥ '+p.likes+('</span><small>'+localeText('Pobrania:','Downloads:')+' ')+p.copies+'</small></div><div class="row">'+
+   socialBtn('view',localeText('Zobacz plan','View plan'),p.id,'primary')+socialBtn('link',localeText('Kopiuj link','Copy link'),p.id)+
+   (account&&!p.mine?socialBtn(p.liked?'unlike':'like',p.liked?localeText('♥ Cofnij polubienie','♥ Unlike'):localeText('♡ Polub','♡ Like'),p.id):'')+
+   (p.mine||account?.role==='admin'?socialBtn('withdraw',localeText('Wycofaj','Unpublish'),p.id,'mini danger'):'')+'</div></article>';
+ }).join('')||empty(sharedFocus?localeText('Ten plan jest niedostępny lub został wycofany.','This plan is unavailable or has been unpublished.'):query?localeText('Brak wyników.','No results.'):feedMode==='templates'?localeText('Plany startowe pojawią się po publikacji.','Starter plans will appear once published.'):feedMode==='mine'?localeText('Otwórz Moje plany i wybierz Udostępnij.','Open My plans and select Share.'):localeText('Nie ma jeszcze publicznych planów. Udostępnij pierwszy w zakładce Plany.','There are no public plans yet. Share the first one from Plans.'));
 }
 function shareSnapshot(p){
  return {title:p.name.trim(),items:p.items.map(i=>({name:i.name,mode:i.mode,sets:i.sets.map(s=>({...cleanSet(s,i.mode),done:false}))}))};
 }
 function previewItems(items){
- return items.map(x=>'<div class="record"><b>'+esc(x.name)+'</b><p>'+esc(x.desc||summarizeItem(x)||'Bez serii')+'</p><small>'+esc(x.sets.map(s=>[s.rest?s.rest+' s przerwy':'',s.rir!==''?'RIR '+s.rir:'',s.rpe!==''?'RPE '+s.rpe:'',s.tempo?'Tempo '+s.tempo:''].filter(Boolean).join(' · ')).join(' / '))+'</small></div>').join('');
+ return items.map(x=>'<div class="record"><b>'+esc(x.name)+'</b><p>'+esc(x.desc||summarizeItem(x)||localeText('Bez serii','No sets'))+'</p><small>'+esc(x.sets.map(s=>[s.rest?s.rest+(' '+localeText('s przerwy','s rest')):'',s.rir!==''?'RIR '+s.rir:'',s.rpe!==''?'RPE '+s.rpe:'',s.tempo?'Tempo '+s.tempo:''].filter(Boolean).join(' · ')).join(' / '))+'</small></div>').join('');
 }
 function shareDialog(id){
- if(!account)return toast('Zaloguj się, aby udostępnić własny plan.');
+ if(!account)return toast(localeText('Zaloguj się, aby udostępnić własny plan.','Sign in to share your own plan.'));
  const p=planBy(id);
- if(!p?.items.length)return toast('Dodaj ćwiczenia do planu.');
+ if(!p?.items.length)return toast(localeText('Dodaj ćwiczenia do planu.','Add exercises to your plan.'));
  const snapshot=shareSnapshot(p);
- if(!snapshot.title||snapshot.title.length>160)return toast('Podaj nazwę planu do 160 znaków.');
- openModal('Udostępnij plan','<p>Autor: <b>'+esc(displayAlias(account.name))+'</b>. Odbiorcy zobaczą poniższą kopię. Opisy, notatki, progresja, historia i terminy pozostaną prywatne.</p><h3>'+esc(snapshot.title)+'</h3>'+previewItems(snapshot.items)+
- '<label>Widoczność<select id="planVisibility"><option value="link">Każdy z linkiem</option><option value="public">Publicznie w bibliotece i rankingu</option></select></label><small>Link można przekazać dalej. Późniejsze zmiany oryginału nie zmienią tej kopii. Publikację wycofasz w sekcji Udostępnione przeze mnie.</small>'+socialBtn('publish','Udostępnij kopię','','primary'),{snapshot});
+ if(!snapshot.title||snapshot.title.length>160)return toast(localeText('Podaj nazwę planu do 160 znaków.','Enter a plan name of up to 160 characters.'));
+ openModal(localeText('Udostępnij plan','Share plan'),('<p>'+localeText('Autor:','Author:')+' <b>')+esc(displayAlias(account.name))+('</b>'+localeText('. Odbiorcy zobaczą poniższą kopię. Opisy, notatki, progresja, historia i terminy pozostaną prywatne.','. Recipients will see the copy below. Descriptions, notes, progressions, history and dates stay private.')+'</p><h3>')+esc(snapshot.title)+'</h3>'+previewItems(snapshot.items)+
+ ('<label>'+localeText('Widoczność','Visibility')+'<select id="planVisibility"><option value="link">'+localeText('Każdy z linkiem','Anyone with the link')+'</option><option value="public">'+localeText('Publicznie w bibliotece i rankingu','Public in the library and leaderboard')+'</option></select></label><small>'+localeText('Link można przekazać dalej. Późniejsze zmiany oryginału nie zmienią tej kopii. Publikację wycofasz w sekcji Udostępnione przeze mnie.','Anyone can forward the link. Later edits to the original will not affect this copy. You can unpublish it under Shared by me.')+'</small>')+socialBtn('publish',localeText('Udostępnij kopię','Share a copy'),'','primary'),{snapshot});
 }
 function showLink(id){
- openModal('Link do planu','<label>Adres do udostępnienia<input readonly id="planURL" value="'+esc(planLink(id))+'"></label><div class="row">'+socialBtn('link','Kopiuj link',id,'primary')+socialBtn('filter','Moje publikacje','mine')+'</div>');
+ openModal(localeText('Link do planu','Plan link'),('<label>'+localeText('Adres do udostępnienia','Link to share')+'<input readonly id="planURL" value="')+esc(planLink(id))+'"></label><div class="row">'+socialBtn('link',localeText('Kopiuj link','Copy link'),id,'primary')+socialBtn('filter',localeText('Moje publikacje','My shared plans'),'mine')+'</div>');
 }
 async function viewShared(id){
  const [p]=await planService('get',{id});
- if(!p)return toast('Plan został wycofany.');
+ if(!p)return toast(localeText('Plan został wycofany.','The plan was unpublished.'));
  p.items=p.items.map(i=>cleanItem({...i,sets:arr(i.sets).filter(s=>s&&typeof s==='object')}));
- const action=!account?socialBtn('login','Zaloguj się, aby skopiować',id,'primary'):planBy('shared-'+id)?socialBtn('plans','Kopia jest już w moich planach'):socialBtn('copy','Skopiuj do moich planów',id,'primary');
- openModal(p.title,'<small>Autor: '+esc(displayAlias(p.author))+'</small>'+(p.title.startsWith('Cykl 10 dni · ')?'<p class="muted">Cykl zaawansowany. Odpoczynek w dniach 2, 4, 6, 8 i 10. Po dniu 10 wróć do dnia 1. Zakresy ze źródła są w opisach ćwiczeń. W kopii wpisano dolne granice zakresów i zera tam, gdzie wartości nie podano.</p>':'')+previewItems(p.items)+'<div class="row">'+action+socialBtn('link','Kopiuj link',id)+'</div>',{publication:p});
+ const action=!account?socialBtn('login',localeText('Zaloguj się, aby skopiować','Sign in to copy'),id,'primary'):planBy('shared-'+id)?socialBtn('plans',localeText('Kopia jest już w moich planach','This plan is already in My plans')):socialBtn('copy',localeText('Skopiuj do moich planów','Copy to My plans'),id,'primary');
+ openModal(p.title,('<small>'+localeText('Autor:','Author:')+' ')+esc(displayAlias(p.author))+'</small>'+(p.title.startsWith('Cykl 10 dni · ')?('<p class="muted">'+localeText('Cykl zaawansowany. Odpoczynek w dniach 2, 4, 6, 8 i 10. Po dniu 10 wróć do dnia 1. Zakresy ze źródła są w opisach ćwiczeń. W kopii wpisano dolne granice zakresów i zera tam, gdzie wartości nie podano.','Advanced cycle. Rest on days 2, 4, 6, 8 and 10. After day 10, return to day 1. See the exercise descriptions for the original ranges. The copy uses the lower end of each range and zeros for unspecified values.')+'</p>'):'')+previewItems(p.items)+'<div class="row">'+action+socialBtn('link',localeText('Kopiuj link','Copy link'),id)+'</div>',{publication:p});
 }
 async function copyPlan(id){
  const p=modalState.publication;
  if(!account||!p||p.id!==id||planBy('shared-'+id))return;
- if(blocked)return toast('Najpierw rozwiąż konflikt w zakładce Konto.');
+ if(blocked)return toast(localeText('Najpierw rozwiąż konflikt w zakładce Konto.','Resolve the conflict under Account first.'));
  const a=account;
  const plan={id:'shared-'+id,name:p.title,items:p.items.map(x=>{
   const key=exerciseNameKey(x.name);
@@ -1273,9 +1372,9 @@ async function copyPlan(id){
  db.plans.push(plan);persist();closeModal();planOpen=plan.id;go('plans');
  const saved=await sync();
  if(account!==a)return;
- if(!saved)return toast('Kopia lokalna czeka na synchronizację.');
- if(!p.mine)try{await planService('copy',{id})}catch{return toast('Plan zapisany. Nie udało się zaktualizować licznika.')}
- toast('Plan zapisany na Twoim koncie.');
+ if(!saved)return toast(localeText('Kopia lokalna czeka na synchronizację.','The local copy is waiting to sync.'));
+ if(!p.mine)try{await planService('copy',{id})}catch{return toast(localeText('Plan zapisany. Nie udało się zaktualizować licznika.','Plan saved. Could not update the count.'))}
+ toast(localeText('Plan zapisany na Twoim koncie.','Plan saved to your account.'));
 }
 function clearSharedLink(){
  sharedFocus=resumePlan='';
@@ -1292,10 +1391,10 @@ async function socialAction(b){
   const state=modalState;
   if(!account||!state.snapshot)return;
   const r=await planService('publish',{...state.snapshot,listed:$('planVisibility').value==='public'});
-  if(state===modalState)showLink(r.id);else toast('Plan udostępniony. Link znajdziesz w swoich publikacjach.');
+  if(state===modalState)showLink(r.id);else toast(localeText('Plan udostępniony. Link znajdziesz w swoich publikacjach.','Plan shared. Find the link under My shared plans.'));
   break;
  }
- case 'link':if(await copyText(planLink(id)))toast('Link skopiowany.');else showLink(id);break;
+ case 'link':if(await copyText(planLink(id)))toast(localeText('Link skopiowany.','Link copied.'));else showLink(id);break;
  case 'view':await viewShared(id);break;
  case 'login':resumePlan=id;closeModal();showAuth('login');break;
  case 'copy':await copyPlan(id);break;
@@ -1303,8 +1402,8 @@ async function socialAction(b){
  case 'withdraw':{
   const row=feedRows.find(p=>p.id===id);
   if(!row)return;
-  confirmBox('Wycofać „'+row.title+'”?','Link przestanie działać. Znikną też polubienia i licznik pobrań. Oryginał oraz pobrane kopie pozostaną.',async()=>{
-   try{await planService('withdraw',{id});if(tab==='discover')await loadFeed();toast('Publikacja wycofana.')}catch(e){toast(cloudMessage(e))}
+  confirmBox(localeText('Wycofać „','Unpublish “')+row.title+'”?',localeText('Link przestanie działać. Znikną też polubienia i licznik pobrań. Oryginał oraz pobrane kopie pozostaną.','The link will stop working and likes and download counts will disappear. The original and downloaded copies will remain.'),async()=>{
+   try{await planService('withdraw',{id});if(tab==='discover')await loadFeed();toast(localeText('Publikacja wycofana.','Plan unpublished.'))}catch(e){toast(cloudMessage(e))}
   });break;
  }
  }
@@ -1313,7 +1412,7 @@ document.addEventListener('input',e=>{if(e.target.id==='socialSearch'){feedQuery
 document.addEventListener('click',async e=>{
  const b=e.target.closest('[data-social]');if(!b||b.disabled)return;
  b.disabled=true;
- try{await socialAction(b)}catch(e){toast(e.message.includes('publish_limit')?'Limit 20 publikacji na godzinę.':e.message.includes('invalid_plan')||e.message.includes('check constraint')?'Sprawdź wielkość planu. Maksymalnie 100 ćwiczeń, 100 serii na ćwiczenie i 250 kB.':cloudMessage(e))}
+ try{await socialAction(b)}catch(e){toast(e.message.includes('publish_limit')?localeText('Limit 20 publikacji na godzinę.','You can share up to 20 plans per hour.'):e.message.includes('invalid_plan')||e.message.includes('check constraint')?localeText('Sprawdź wielkość planu. Maksymalnie 100 ćwiczeń, 100 serii na ćwiczenie i 250 kB.','Check the plan size. Limits are 100 exercises, 100 sets per exercise and 250 KB.'):cloudMessage(e))}
  finally{b.disabled=false}
 });
 function followPlan(){
@@ -1327,11 +1426,11 @@ window.addEventListener('hashchange',followPlan);
 const soundKey='glowacs_timer_sound_v1';
 const finishSoundFile='./fg-kill-player.wav';
 const sounds={
- beep:{label:'Krótki sygnał',notes:[880]},
- double:{label:'Podwójny sygnał',notes:[740,980]},
- chime:{label:'Dzwonek',notes:[523.25,659.25,783.99]},
- levelup:{label:'Level Up',file:'./fg-levelup.wav'},
- silent:{label:'Wyciszony',notes:[]}
+ beep:{label:()=>localeText('Krótki sygnał','Short beep'),notes:[880]},
+ double:{label:()=>localeText('Podwójny sygnał','Double beep'),notes:[740,980]},
+ chime:{label:()=>localeText('Dzwonek','Bell'),notes:[523.25,659.25,783.99]},
+ levelup:{label:()=>'Level Up',file:'./fg-levelup.wav'},
+ silent:{label:()=>localeText('Wyciszony','Muted'),notes:[]}
 };
 function loadTimerSound(){
  try{
@@ -1346,16 +1445,16 @@ const bundledAudio=new Map(),playingSounds=new Set();
 const repeatCount=3,repeatGap=.24;
 function saveTimerSound(settings){
  try{localStorage.setItem(soundKey,JSON.stringify(settings));timerSound=settings;return true}
- catch{toast('Nie udało się zapisać ustawienia dźwięku.');return false}
+ catch{toast(localeText('Nie udało się zapisać ustawienia dźwięku.','Could not save your sound setting.'));return false}
 }
 function timerSoundSettings(){
- return '<section class="panel stack timer-sound-settings"><h2>Dźwięk timera</h2>'+
-  '<label>Sygnał końca przerwy lub interwału<select id="timerSound">'+
-  Object.entries(sounds).map(([id,value])=>opt(id,esc(value.label),timerSound.selected)).join('')+
-  (timerSound.custom?opt('custom','Własny · '+esc(timerSound.custom.name),timerSound.selected):'')+
-  '</select></label><div class="row">'+btn('sound-preview','Odsłuchaj','mini')+btn('sound-add','Wczytaj dźwięk','mini')+
-  (timerSound.custom?btn('sound-remove','Usuń własny dźwięk','mini'):'')+
-  '</div><small>Sygnał odtwarza się trzy razy. Własny plik do 500 kB i 20 s zapisuje się w tej przeglądarce.</small></section>';
+ return ('<section class="panel stack timer-sound-settings"><h2>'+localeText('Dźwięk timera','Timer sound')+'</h2>')+
+  ('<label>'+localeText('Sygnał końca przerwy lub interwału','Sound at the end of a rest or interval')+'<select id="timerSound">')+
+  Object.entries(sounds).map(([id,value])=>opt(id,esc(value.label()),timerSound.selected)).join('')+
+  (timerSound.custom?opt('custom',(localeText('Własny ·','Custom ·')+' ')+esc(timerSound.custom.name),timerSound.selected):'')+
+  '</select></label><div class="row">'+btn('sound-preview',localeText('Odsłuchaj','Preview'),'mini')+btn('sound-add',localeText('Wczytaj dźwięk','Upload sound'),'mini')+
+  (timerSound.custom?btn('sound-remove',localeText('Usuń własny dźwięk','Remove custom sound'),'mini'):'')+
+  ('</div><small>'+localeText('Sygnał odtwarza się trzy razy. Własny plik do 500 kB i 20 s zapisuje się w tej przeglądarce.','The sound plays three times. A custom file up to 500 KB and 20 seconds is stored in this browser.')+'</small></section>');
 }
 async function readyAudio(){
  const Context=window.AudioContext||window.webkitAudioContext;
@@ -1470,38 +1569,38 @@ async function queueRestAlarm(alarm){
 async function playTimerSound(preview=false,file){
  const choice=timerSound,version=++playbackVersion;
  stopTimerSounds();
- if(choice.selected==='silent'){if(preview)toast('Timer jest wyciszony.');return}
+ if(choice.selected==='silent'){if(preview)toast(localeText('Timer jest wyciszony.','The timer is muted.'));return}
  try{
   const context=await readyAudio();
-  if(!context){if(preview)toast('Dźwięk jest niedostępny w tej przeglądarce.');return}
+  if(!context){if(preview)toast(localeText('Dźwięk jest niedostępny w tej przeglądarce.','Sound is unavailable in this browser.'));return}
   let buffer;
   try{buffer=file?await loadBundledSound(context,file):await getSoundBuffer(context,choice)}
   catch{
    if(version!==playbackVersion)return;
-   if(preview)toast('Nie udało się odtworzyć pliku. Zamiast niego usłyszysz krótki sygnał.');
+   if(preview)toast(localeText('Nie udało się odtworzyć pliku. Zamiast niego usłyszysz krótki sygnał.','Could not play the file. You will hear a short beep instead.'));
   }
   if(version!==playbackVersion)return;
   if(buffer)playSample(context,buffer);
   else playTonePattern(context,choice.selected);
- }catch{if(preview)toast('Nie udało się odtworzyć dźwięku.')}
+ }catch{if(preview)toast(localeText('Nie udało się odtworzyć dźwięku.','Could not play the sound.'))}
 }
 async function importTimerSound(file){
  if(!file)return;
- if(file.size>500*1024)return toast('Wybierz dźwięk do 500 kB.');
+ if(file.size>500*1024)return toast(localeText('Wybierz dźwięk do 500 kB.','Choose an audio file up to 500 KB.'));
  const context=await readyAudio();
- if(!context)return toast('Dźwięk jest niedostępny w tej przeglądarce.');
+ if(!context)return toast(localeText('Dźwięk jest niedostępny w tej przeglądarce.','Sound is unavailable in this browser.'));
  try{
   const data=await file.arrayBuffer();
   const buffer=await context.decodeAudioData(data.slice(0));
-  if(!buffer.duration||buffer.duration>20)return toast('Wybierz dźwięk do 20 sekund.');
+  if(!buffer.duration||buffer.duration>20)return toast(localeText('Wybierz dźwięk do 20 sekund.','Choose an audio file up to 20 seconds.'));
   const bytes=new Uint8Array(data);
   let raw='';
   for(let offset=0;offset<bytes.length;offset+=8192)raw+=String.fromCharCode(...bytes.subarray(offset,offset+8192));
   const custom={name:txt(file.name).slice(0,100),base64:btoa(raw)};
   if(!saveTimerSound({selected:'custom',custom}))return;
   customAudio={base64:custom.base64,audio:Promise.resolve(buffer)};
-  render();toast('Dźwięk timera zapisany.');
- }catch{toast('Nie udało się wczytać dźwięku. Wybierz poprawny plik audio.')}
+  render();toast(localeText('Dźwięk timera zapisany.','Timer sound saved.'));
+ }catch{toast(localeText('Nie udało się wczytać dźwięku. Wybierz poprawny plik audio.','Could not load the sound. Choose a valid audio file.'))}
 }
 
 let emom=null,timerMode='rest',emomSeconds=60;
@@ -1512,15 +1611,15 @@ const restStepSeconds=15;
 function restPickerUnit(part,label,value,step,unit,maxLength){
  return '<div class="rest-picker-unit"><small>'+label+'</small><div class="rest-picker-control">'+
   '<input data-rest-part="'+part+'" aria-label="'+label+'" inputmode="numeric" pattern="[0-9]*" maxlength="'+maxLength+'" value="'+value+'">'+
-  '<div class="rest-picker-arrows">'+btn('step-rest-time','▲','mini','data-delta="'+step+'" aria-label="Dodaj '+unit+'"')+
-  btn('step-rest-time','▼','mini','data-delta="'+(-step)+'" aria-label="Odejmij '+unit+'"')+'</div></div></div>';
+  '<div class="rest-picker-arrows">'+btn('step-rest-time','▲','mini','data-delta="'+step+('" aria-label="'+localeText('Dodaj','Add')+' ')+unit+'"')+
+  btn('step-rest-time','▼','mini','data-delta="'+(-step)+('" aria-label="'+localeText('Odejmij','Subtract')+' ')+unit+'"')+'</div></div></div>';
 }
 function restPicker(value,label='',attributes=''){
  const [minutes,seconds]=restTime(value).split(':');
  return '<div data-rest-picker '+attributes+'>'+(label?'<small class="rest-picker-title">'+label+'</small>':'')+
-  '<div class="rest-picker" role="group" aria-label="'+(label||'Przerwa między ćwiczeniami')+'">'+
-  restPickerUnit('minutes','Minuty',minutes,60,'minutę',4)+'<span class="rest-picker-colon" aria-hidden="true">:</span>'+
-  restPickerUnit('seconds','Sekundy',seconds,restStepSeconds,restStepSeconds+' sekund',2)+'</div>'+
+  '<div class="rest-picker" role="group" aria-label="'+(label||localeText('Przerwa między ćwiczeniami','Rest between exercises'))+'">'+
+  restPickerUnit('minutes',localeText('Minuty','Minutes'),minutes,60,localeText('minutę','minute'),4)+'<span class="rest-picker-colon" aria-hidden="true">:</span>'+
+  restPickerUnit('seconds',localeText('Sekundy','Seconds'),seconds,restStepSeconds,restStepSeconds+localeText(' sekund',' seconds'),2)+'</div>'+
   '<p data-rest-picker-error class="rest-picker-error" role="alert" hidden></p></div>';
 }
 function showRestPickerError(picker,message){
@@ -1535,12 +1634,12 @@ function saveRestPicker(picker,delta=0){
  const secondInput=picker.querySelector('[data-rest-part="seconds"]');
  const minutes=minuteInput.value.trim(),seconds=secondInput.value.trim();
  if(!/^\d*$/.test(minutes)||!/^\d{0,2}$/.test(seconds)||Number(seconds)>59){
-  showRestPickerError(picker,'Wpisz pełne minuty i od 0 do 59 sekund.');
+  showRestPickerError(picker,localeText('Wpisz pełne minuty i od 0 do 59 sekund.','Enter whole minutes and 0 to 59 seconds.'));
   return null;
  }
  const current=Number(minutes)*60+Number(seconds);
  if(current>maxRestSeconds){
-  showRestPickerError(picker,'Przerwa może trwać maksymalnie 24 godziny.');
+  showRestPickerError(picker,localeText('Przerwa może trwać maksymalnie 24 godziny.','Rest can last up to 24 hours.'));
   return null;
  }
  const total=Math.max(0,Math.min(maxRestSeconds,current+delta));
@@ -1558,17 +1657,17 @@ function saveRestPicker(picker,delta=0){
 function timerSetup(mode=timerMode){
  timerMode=mode;
  const intervalChoices=Array.from({length:10},(_,i)=>(i+1)*60);
- const tabs='<div class="row">'+btn('choose-rest','Przerwa między ćwiczeniami',mode==='rest'?'primary mini':'mini')+
+ const tabs='<div class="row">'+btn('choose-rest',localeText('Przerwa między ćwiczeniami','Rest between exercises'),mode==='rest'?'primary mini':'mini')+
   btn('choose-emom','EMOM',mode==='emom'?'primary mini':'mini')+'</div>';
  if(mode==='rest'){
   openModal('Timer',tabs+restPicker(exerciseRestSeconds(db.draft))+
-   btn('start-custom-timer','Uruchom przerwę','primary','id="startRestPicker"'),{restDraft:db.draft});
+   btn('start-custom-timer',localeText('Uruchom przerwę','Start rest'),'primary','id="startRestPicker"'),{restDraft:db.draft});
   return;
  }
  const count=db.draft?pendingEmomSets(db.draft).length:0;
- openModal('Timer',tabs+'<label>Interwał EMOM<select id="modalEmom">'+intervalChoices.map(s=>opt(s,'Co '+(s/60)+' min',emomSeconds)).join('')+'</select></label>'+
-  '<small>Timer odhacza po jednej serii w kolejności treningu. Pozostałe serie: '+count+'. Odliczanie trwa po zmianie karty.</small>'+
-  (count?btn('start-emom','Uruchom EMOM','primary'):'<p>Dodaj co najmniej jedną niewykonaną serię.</p>'));
+ openModal('Timer',tabs+('<label>'+localeText('Interwał EMOM','EMOM interval')+'<select id="modalEmom">')+intervalChoices.map(s=>opt(s,(localeText('Co','Every')+' ')+(s/60)+' min',emomSeconds)).join('')+'</select></label>'+
+  ('<small>'+localeText('Timer odhacza po jednej serii w kolejności treningu. Pozostałe serie:','The timer marks one set complete in workout order. Sets remaining:')+' ')+count+(localeText('. Odliczanie trwa po zmianie karty.','. The countdown continues when you switch tabs.')+'</small>')+
+  (count?btn('start-emom',localeText('Uruchom EMOM','Start EMOM'),'primary'):('<p>'+localeText('Dodaj co najmniej jedną niewykonaną serię.','Add at least one incomplete set.')+'</p>')));
 }
 function beginEmom(seconds,now=Date.now()){
  if(!db.draft||!Number.isInteger(seconds)||seconds<60||seconds>600)return false;
@@ -1586,7 +1685,7 @@ function syncSeriesCheckboxes(){
  const draft=db.draft;
  if(!draft)return;
  const count=totalSets(draft.items), done=count-pendingEmomSets(draft).length;
- if($('progress-count'))$('progress-count').textContent=done+' / '+count+' wykonanych serii';
+ if($('progress-count'))$('progress-count').textContent=done+' / '+count+(' '+localeText('wykonanych serii','sets completed'));
  for(const check of $('main').querySelectorAll?.('input[data-context="draft"][data-field="done"]')||[]){
   const set=contextItem(check)?.sets[Number(check.dataset.set)];
   if(set){check.checked=set.done;check.closest('.set')?.classList.toggle('done',set.done)}
@@ -1613,7 +1712,7 @@ function advanceEmom(now=Date.now()){
  if(changed)persist();
  syncSeriesCheckboxes();
  playTimerSound(false,emom.finished?finishSoundFile:undefined);
- if(emom.finished)toast('EMOM zakończony. Wszystkie serie są odhaczone.');
+ if(emom.finished)toast(localeText('EMOM zakończony. Wszystkie serie są odhaczone.','EMOM complete. All sets are marked done.'));
  return true;
 }
 function toggleEmom(now=Date.now()){
@@ -1641,7 +1740,7 @@ document.addEventListener('change',event=>{
  if(event.target.id==='timerSound'&&timerRemaining())prepareTimerSound();
 });
 render();followPlan();restoreAccount();setInterval(updateTimer,250);
-if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('./sw.js').catch(e=>console.warn('Tryb offline niedostępny',e));
+if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('./sw.js').catch(e=>console.warn(localeText('Tryb offline niedostępny','Offline mode unavailable'),e));
 </script>
 </body>
 </html>
