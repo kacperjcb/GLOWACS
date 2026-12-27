@@ -8,19 +8,28 @@ let dirty=false,blocked=false,pushing=null,queued,notice=()=>localeText('Tryb go
 const blank=()=>normalize({plans:[],history:[],exercises:[]});
 const pendingKey=a=>'glowacs-pending-'+base+'-'+a.id;
 const authStorageKey='glowacs-auth-v1-'+base;
+const googleReturnPath='/GLOWACS/';
+const googleOrigin='https://kacperjcb.github.io';
+const googleReturnUrl=googleOrigin+googleReturnPath+'?auth=google';
+const googleFlowKey=authStorageKey+'-google-flow';
+const verifierKey=authStorageKey+'-code-verifier';
+const usernameDomain='@login.glowacs.invalid';
 const memoryAuth=new Map();
 let rememberAuth=false,restoringAccount=false,authClient=null,authView='login';
 try{rememberAuth=!!localStorage.getItem(authStorageKey)}catch{}
 const savedAuth={
  getItem(key){
+  if(key===verifierKey){try{return sessionStorage.getItem(key)}catch{return null}}
   if(rememberAuth)try{return localStorage.getItem(key)}catch{}
   return memoryAuth.get(key)??null;
  },
  setItem(key,value){
+  if(key===verifierKey){sessionStorage.setItem(key,value);return}
   memoryAuth.set(key,value);
   if(rememberAuth)try{localStorage.setItem(key,value)}catch{rememberAuth=false}
  },
  removeItem(key){
+  if(key===verifierKey){try{sessionStorage.removeItem(key)}catch{}return}
   memoryAuth.delete(key);
   if(rememberAuth)try{localStorage.removeItem(key)}catch{}
  }
@@ -36,7 +45,7 @@ function auth(){
  if(!ready||!sdk?.createClient)throw Error('auth_client_unavailable');
  authClient=sdk.createClient(base,cfg.key,{
   auth:{
-   persistSession:true,autoRefreshToken:true,detectSessionInUrl:false,
+   persistSession:true,autoRefreshToken:true,detectSessionInUrl:false,flowType:'pkce',
    storageKey:authStorageKey,storage:savedAuth,
    ...(navigator.locks?.request&&typeof sdk.navigatorLock==='function'?{lock:sdk.navigatorLock}:{})
   },
@@ -72,7 +81,10 @@ function cloudMessage(err){
  if(message.includes('version_conflict'))return localeText('Nowsza wersja na innym urządzeniu. Rozwiąż konflikt w zakładce Konto.','A newer version exists on another device. Resolve the conflict under Account.');
  if(message.includes('invalid_invite')||message.includes('invalid input syntax'))return localeText('Kod jest nieprawidłowy, wykorzystany lub wygasł.','The code is invalid, already used or expired.');
  if(message.includes('duplicate key'))return localeText('To powiązanie już istnieje.','This connection already exists.');
- if(message.includes('Invalid login'))return localeText('Nieprawidłowy e-mail lub hasło.','Incorrect email or password.');
+ if(message.includes('Invalid login'))return localeText('Nieprawidłowy login, e-mail lub hasło.','Incorrect username, email or password.');
+ if(message==='username_unavailable')return localeText('Ten login jest zajęty. Wybierz inny.','This username is taken. Choose a different one.');
+ if(message==='invalid_signup')return localeText('Sprawdź dopuszczalne znaki loginu i długość hasła.','Check the allowed username characters and password length.');
+ if(message==='signup_unavailable')return localeText('Rejestracja jest chwilowo niedostępna. Spróbuj później.','Registration is temporarily unavailable. Try again later.');
  if(message.includes('Email not confirmed'))return localeText('Potwierdź adres e-mail przed logowaniem.','Confirm your email address before signing in.');
  if(message.includes('rate limit'))return localeText('Przekroczono limit prób. Spróbuj później.','Too many attempts. Try again later.');
  if(message.includes('invalid_logbook'))return localeText('Dziennik przekracza limit lub ma nieprawidłowe dane.','The log exceeds its limit or contains invalid data.');
@@ -157,40 +169,118 @@ async function restoreAccount(){
  }
  if(account&&dirty&&!blocked)await sync();
 }
+function chooseRememberAuth(requested){
+ if(!requested&&rememberAuth){
+  try{localStorage.removeItem(authStorageKey)}catch{}
+  memoryAuth.clear();
+ }
+ rememberAuth=requested;
+}
+function canUseGoogle(){
+ return ready&&cfg.googleLogin===true&&location.origin===googleOrigin&&!window.glowacsRestAlarm;
+}
+let googleAvailability,googleNavigating=false;
+async function showGoogleButton(){
+ const section=$('googleAuth');
+ if(!section||!canUseGoogle())return;
+ googleAvailability??=fetch(base+'/auth/v1/settings',{headers:{apikey:cfg.key},cache:'no-store',signal:AbortSignal.timeout(8000)})
+  .then(async response=>response.ok&&(await response.json()).external?.google===true)
+  .catch(()=>{googleAvailability=null;return false});
+ if(await googleAvailability&&section.isConnected){
+  section.innerHTML=teamBtn('google-login',localeText('Zaloguj przez Google','Sign in with Google'),'google-auth-button');
+ }
+}
+async function startGoogleLogin(button){
+ if(!canUseGoogle()||loginBusy||account)return;
+ loginBusy=button.disabled=true;
+ try{
+  sessionStorage.setItem(googleFlowKey,JSON.stringify({started:Date.now(),remember:!!$('rememberLogin')?.checked}));
+  const {data,error}=await auth().signInWithOAuth({provider:'google',options:{
+   redirectTo:googleReturnUrl,skipBrowserRedirect:true,queryParams:{prompt:'select_account'}
+  }});
+  if(error)throw error;
+  const destination=new URL(data.url);
+  if(destination.origin!==base||destination.pathname!=='/auth/v1/authorize')throw Error('invalid_oauth_url');
+  googleNavigating=true;
+  location.assign(destination.href);
+ }catch{
+  clearGoogleFlow();
+  googleNavigating=loginBusy=button.disabled=false;
+  toast(localeText('Nie udało się otworzyć logowania Google. Spróbuj ponownie.','Could not open Google sign-in. Try again.'));
+ }
+}
+function clearGoogleFlow(){
+ try{sessionStorage.removeItem(googleFlowKey);sessionStorage.removeItem(verifierKey)}catch{}
+}
+async function restoreAccountOrGoogle(){
+ if(!canUseGoogle()||location.pathname!==googleReturnPath||!location.search){
+  await restoreAccount();
+  return;
+ }
+ const callback=new URL(location.href);
+ if(callback.searchParams.get('auth')!=='google'){await restoreAccount();return}
+ history.replaceState(null,'',callback.pathname);
+ loginBusy=restoringAccount=true;
+ tab='account';render();
+ try{
+  const pending=JSON.parse(sessionStorage.getItem(googleFlowKey)||'null');
+  const code=callback.searchParams.get('code');
+  if(!pending||Date.now()-pending.started>15*60*1000||!code||callback.searchParams.has('error'))throw Error('invalid_oauth_callback');
+  chooseRememberAuth(pending.remember===true);
+  const {data,error}=await auth().exchangeCodeForSession(code);
+  if(error)throw error;
+  await openPasswordOrGoogleAccount(data,'',pending.remember===true);
+ }catch{
+  toast(localeText('Nie udało się zalogować przez Google. Spróbuj ponownie.','Google sign-in failed. Try again.'));
+ }finally{
+  clearGoogleFlow();
+  restoringAccount=loginBusy=false;
+  if(!account)status(()=>localeText('Tryb gościa','Guest mode'));
+  render();
+ }
+}
+function usernameAddress(value){
+ const handle=value.toLowerCase();
+ return /^[a-z0-9][a-z0-9_-]{2,29}$/.test(handle)?handle+usernameDomain:'';
+}
+async function openPasswordOrGoogleAccount(data,nick='',requested=false){
+ if(!data.session||!data.user)throw Error('session_expired');
+ const r=await rpc('open',{},data.user);
+ const desired=nick||(!aliasValue(r.name)&&aliasValue(data.user.user_metadata?.glowacs_alias).slice(0,80));
+ let aliasWarning=false;
+ if(desired&&desired!==r.name){
+  try{await rpc('rename',{name:desired},data.user);r.name=desired}
+  catch{aliasWarning=true}
+ }
+ loadAccount(data.session,r);
+ go('account');
+ if(aliasWarning)toast(localeText('Zalogowano. Nie udało się zapisać pseudonimu. Spróbuj w zakładce Konto.','Signed in. Could not save your nickname. Try again under Account.'));
+ else if(requested&&!rememberAuth)toast(localeText('Zalogowano. Przeglądarka nie pozwoliła zapamiętać sesji.','Signed in. Your browser blocked saving the session.'));
+ if(dirty&&!blocked)await sync();
+}
 async function login(register){
  if(loginBusy||account)return;
  const nick=$('loginAlias')?.value.trim()||'';
  if(nick&&!aliasValue(nick))return toast(localeText('Wybierz pseudonim bez adresu e-mail i identyfikatora.','Choose a nickname without an email address or account ID.'));
- const email=$('email').value.trim(),password=$('password').value;
- if(!ready||!email||password.length<8){toast(localeText('Podaj e-mail i hasło o długości co najmniej 8 znaków.','Enter an email address and a password of at least 8 characters.'));return}
+ const loginName=$('email').value.trim(),password=$('password').value;
+ const usernameSignup=register&&cfg.usernameSignup===true;
+ const email=!usernameSignup&&loginName.includes('@')?loginName:usernameAddress(loginName);
+ if(!ready||!email||password.length<8){toast(localeText('Podaj prawidłowy login i hasło o długości co najmniej 8 znaków.','Enter a valid username and a password of at least 8 characters.'));return}
+ if(usernameSignup&&new TextEncoder().encode(password).length>72)return toast(localeText('Hasło jest za długie.','The password is too long.'));
  loginBusy=true;status(()=>localeText('Łączenie…','Connecting…'));
  try{
-  if(register){
+  if(register&&!usernameSignup){
    await request('/auth/v1/signup',{email,password,...(nick?{data:{glowacs_alias:nick}}:{})});
    openModal(localeText('Sprawdź pocztę','Check your email'),('<p>'+localeText('Jeśli rejestracja się powiodła, potwierdź adres w wiadomości, a następnie zaloguj się tutaj.','If registration succeeded, confirm your address using the email and then sign in here.')+'</p>'));status(()=>localeText('Tryb gościa','Guest mode'));return;
   }
-  const client=auth();
-  const requested=$('rememberLogin').checked;
-  if(!requested&&rememberAuth){
-   try{localStorage.removeItem(authStorageKey)}catch{}
-   memoryAuth.clear();
+  if(usernameSignup){
+   await request('/functions/v1/glowacs-register',{username:loginName.toLowerCase(),password,nickname:nick});
   }
-  rememberAuth=requested;
-  const {data,error}=await client.signInWithPassword({email,password});
+  const requested=!!$('rememberLogin')?.checked;
+  chooseRememberAuth(requested);
+  const {data,error}=await auth().signInWithPassword({email,password});
   if(error)throw error;
-  if(!data.session||!data.user)throw Error('session_expired');
-  const r=await rpc('open',{},data.user);
-  const desired=nick||(!aliasValue(r.name)&&aliasValue(data.user.user_metadata?.glowacs_alias).slice(0,80));
-  let aliasWarning=false;
-  if(desired&&desired!==r.name){
-   try{await rpc('rename',{name:desired},data.user);r.name=desired}
-   catch{aliasWarning=true}
-  }
-  loadAccount(data.session,r);
-  go('account');
-  if(aliasWarning)toast(localeText('Zalogowano. Nie udało się zapisać pseudonimu. Spróbuj w zakładce Konto.','Signed in. Could not save your nickname. Try again under Account.'));
-  else if(requested&&!rememberAuth)toast(localeText('Zalogowano. Przeglądarka nie pozwoliła zapamiętać sesji.','Signed in. Your browser blocked saving the session.'));
-  if(dirty&&!blocked)await sync();
+  await openPasswordOrGoogleAccount(data,nick,requested);
  }finally{loginBusy=false;if(!account)status(()=>localeText('Tryb gościa','Guest mode'))}
 }
 function resetAccount(){
@@ -225,9 +315,14 @@ function authPage(){
  if(!ready)return heading(localeText('Konto','Account'),localeText('W trybie gościa treningi zapisują się w tej przeglądarce.','In guest mode, workouts are stored in this browser.'))+
   ('<div class="panel stack"><h2>'+localeText('Tryb lokalny','Local mode')+'</h2><p>'+localeText('Właściciel strony musi jeszcze połączyć aplikację z Supabase w pliku config.js.','The site owner still needs to connect the app to Supabase in config.js.')+'</p></div>');
  const signup=authView==='signup';
+ const usernameSignup=signup&&cfg.usernameSignup===true;
+ const identifierLabel=usernameSignup?localeText('Login','Username'):signup?localeText('E-mail','Email'):localeText('Login lub e-mail','Username or email');
  return heading(signup?localeText('Załóż konto','Create account'):localeText('Zaloguj się','Sign in'),signup?localeText('Zapisuj treningi na koncie i korzystaj z nich na różnych urządzeniach.','Save workouts to your account and access them across devices.'):localeText('Otwórz swój dziennik treningowy.','Open your workout log.'))+
   '<form class="panel stack auth-panel" data-auth-form="'+authView+'">'+
-  ('<label>'+localeText('E-mail','Email')+'<input type="email" name="email" autocomplete="username" id="email" required></label>')+
+  '<div id="googleAuth"></div>'+
+  '<label>'+identifierLabel+'<input type="'+(signup&&!usernameSignup?'email':'text')+'" name="identifier" autocomplete="username" id="email" autocapitalize="none" spellcheck="false" required'+
+  (usernameSignup?' minlength="3" maxlength="30" pattern="[A-Za-z0-9][A-Za-z0-9_\\-]{2,29}" aria-describedby="usernameHint"':'')+'></label>'+
+  (usernameSignup?'<small id="usernameHint">'+localeText('Od 3 do 30 znaków: litery A–Z, cyfry, myślnik lub podkreślenie.','Use 3 to 30 characters: letters A–Z, numbers, a hyphen or an underscore.')+'</small>':'')+
   ('<label>'+localeText('Hasło','Password')+' ')+(signup?localeText('· minimum 8 znaków','· at least 8 characters'):'')+'<input type="password" name="password" autocomplete="'+(signup?'new-password':'current-password')+'" id="password" minlength="8" required></label>'+
   (signup?('<label>'+localeText('Pseudonim (opcjonalnie)','Nickname (optional)')+'<input name="nickname" autocomplete="nickname" maxlength="80" id="loginAlias" placeholder="'+localeText('np. KacperFit','e.g. KacperFit')+'"></label><small>'+localeText('Pseudonim jest widoczny przy udostępnianych planach i w zespole.','Your nickname appears on shared plans and in your team.')+'</small>'):
    '<label class="row"><input type="checkbox" id="rememberLogin" '+(rememberAuth?'checked':'')+('> '+localeText('Zapamiętaj mnie na tym urządzeniu','Remember me on this device')+'</label><small>'+localeText('Zaznacz tylko na zaufanym urządzeniu.','Select only on a trusted device.')+'</small>'))+
@@ -238,7 +333,8 @@ function authPage(){
 function accountPage(){
  if(!account)return authPage();
  const a=account,guest=load(),hasGuest=guest.plans.length||guest.exercises.length||guest.history.length||guest.draft;
- return heading((localeText('Moje konto ·','My account ·')+' ')+esc(displayAlias(a.name)),esc(a.email),teamBtn('logout',localeText('Wyloguj','Sign out')))+
+ const identifier=a.email?.endsWith(usernameDomain)?a.email.slice(0,-usernameDomain.length):a.email;
+ return heading((localeText('Moje konto ·','My account ·')+' ')+esc(displayAlias(a.name)),esc(identifier),teamBtn('logout',localeText('Wyloguj','Sign out')))+
  '<div class="grid"><section class="panel stack"><div class="row spread"><span class="tag">'+rolePL(a.role)+'</span>'+teamBtn('refresh',localeText('Odśwież dane','Refresh data'),'mini')+('</div><label>'+localeText('Pseudonim widoczny przy planach i w zespole','Nickname shown on shared plans and in your team')+'<input maxlength="80" id="nickname" value="')+esc(aliasValue(a.name))+'"></label>'+teamBtn('rename',localeText('Zapisz pseudonim','Save nickname'))+('<details><summary>'+localeText('Weryfikacja konta dla trenera','Account verification for your coach')+'</summary>')+teamBtn('copy-id',localeText('Kopiuj ID konta','Copy account ID'),'mini')+'</details>'+
  (blocked?('<div class="stack"><h3>'+localeText('Konflikt wersji','Version conflict')+'</h3><p>'+localeText('Inne urządzenie zmieniło dziennik. Pobierz lokalną kopię przed wyborem wersji.','Another device changed the log. Download a local copy before choosing a version.')+'</p>')+btn('backup',localeText('Pobierz lokalny JSON','Download local JSON'))+teamBtn('remote',localeText('Wczytaj wersję z chmury','Load cloud version'))+teamBtn('overwrite',localeText('Zastąp chmurę lokalną wersją','Replace cloud with local version'),'danger')+'</div>':teamBtn('sync',localeText('Synchronizuj teraz','Sync now'),'primary'))+
  (hasGuest?teamBtn('migrate',localeText('Skopiuj dziennik gościa na konto','Copy guest log to your account')):'')+'<small>'+(rememberAuth?localeText('Sesja jest zapamiętana w tej przeglądarce.','Your session is remembered in this browser.'):localeText('Sesja jest aktywna do odświeżenia lub zamknięcia strony.','Your session lasts until you refresh or close this page.'))+(' '+localeText('Niewysłane zmiany pozostają na tym urządzeniu do ponownego połączenia.','Unsynced changes stay on this device until you reconnect.')+'</small></section>')+
@@ -379,6 +475,7 @@ document.addEventListener('submit',async e=>{
 });
 document.addEventListener('click',e=>{
  const b=e.target.closest('[data-cloud]');if(!b||!b.dataset.cloud||b.disabled)return;
+ if(b.dataset.cloud==='google-login'){startGoogleLogin(b);return}
  b.disabled=true;guarded(()=>handleTeam(b)).finally(()=>b.disabled=false)
 });
 const refreshInterval=2500;
@@ -426,5 +523,9 @@ window.addEventListener('focus',()=>liveBook(true));
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)liveBook(true)});
 setInterval(liveBook,refreshInterval);
 window.addEventListener('pagehide',()=>{if(account&&dirty)pending()});
-window.addEventListener('pageshow',e=>{if(e.persisted){if(!account)restoreAccount();else liveBook(true)}});
+window.addEventListener('pageshow',e=>{
+ if(!e.persisted)return;
+ if(googleNavigating){googleNavigating=loginBusy=false;clearGoogleFlow();render()}
+ if(!account)restoreAccount();else liveBook(true);
+});
 setInterval(()=>{if(account&&dirty&&!blocked&&navigator.onLine)sync()},30000);
