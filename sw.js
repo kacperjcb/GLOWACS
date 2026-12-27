@@ -1,5 +1,5 @@
 const PREFIX='glowacs3-'+self.registration.scope+'-';
-const CACHE=PREFIX+'29';
+const CACHE=PREFIX+'30';
 const ASSETS=['./','./index.html','./team.js?v=auth3','./gym-exercises.js','./exercise-muscles.js?v=language1','./supabase-2.121.0.js','./config.js','./privacy.html','./manifest.webmanifest?v=2','./favicon.ico','./icon-192.png?v=2','./icon-512.png?v=2','./icon-maskable-512.png','./fg-levelup.wav','./fg-kill-player.wav'];
 self.addEventListener('install',event=>event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(ASSETS)).then(()=>self.skipWaiting())));
 self.addEventListener('activate',event=>event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith(PREFIX)&&k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));
