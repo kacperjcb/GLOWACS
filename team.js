@@ -194,7 +194,7 @@ async function startGoogleLogin(button){
  if(!canUseGoogle()||loginBusy||account)return;
  loginBusy=button.disabled=true;
  try{
-  sessionStorage.setItem(googleFlowKey,JSON.stringify({started:Date.now(),remember:!!$('rememberLogin')?.checked}));
+  sessionStorage.setItem(googleFlowKey,JSON.stringify({started:Date.now(),remember:!!$('rememberLogin')?.checked,plan:resumePlan}));
   const {data,error}=await auth().signInWithOAuth({provider:'google',options:{
    redirectTo:googleReturnUrl,skipBrowserRedirect:true,queryParams:{prompt:'select_account'}
   }});
@@ -229,6 +229,7 @@ async function restoreAccountOrGoogle(){
   chooseRememberAuth(pending.remember===true);
   const {data,error}=await auth().exchangeCodeForSession(code);
   if(error)throw error;
+  if(typeof pending.plan==='string')resumePlan=pending.plan;
   await openPasswordOrGoogleAccount(data,'',pending.remember===true);
  }catch{
   toast(localeText('Nie udało się zalogować przez Google. Spróbuj ponownie.','Google sign-in failed. Try again.'));
