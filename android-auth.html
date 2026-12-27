@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta name="robots" content="noindex">
+  <title>Wróć do Glowacs</title>
+  <style>
+    :root{color-scheme:dark;background:#111511;color:#e8efe7;font:16px/1.5 system-ui,sans-serif}
+    main{max-width:30rem;margin:10vh auto;padding:24px}
+    a{display:inline-block;background:#c4f364;color:#172015;font-weight:700;padding:12px 18px;border-radius:12px;text-decoration:none}
+  </style>
+</head>
+<body>
+<main>
+  <h1>Glowacs</h1>
+  <p>Wróć do aplikacji, aby dokończyć logowanie.</p>
+  <a id="openApp">Wróć do Glowacs</a>
+</main>
+<script>
+  const params=new URLSearchParams(location.search);
+  history.replaceState(null,'',location.pathname);
+  const code=params.get('code');
+  const result=!params.has('error')&&code&&/^[A-Za-z0-9._~-]{1,512}$/.test(code)
+    ? 'code='+encodeURIComponent(code) : 'error=oauth';
+  const button=document.getElementById('openApp');
+  const appLink='pl.glowacs.training://auth/google?'+result;
+  // Chrome's intent URL targets the Glowacs package. Other browsers can use the scheme directly.
+  button.href=/Chrome\//.test(navigator.userAgent)&&!/Firefox\//.test(navigator.userAgent)
+    ? 'intent://auth/google?'+result+'#Intent;scheme=pl.glowacs.training;package=pl.glowacs.training;end'
+    : appLink;
+</script>
+</body>
+</html>

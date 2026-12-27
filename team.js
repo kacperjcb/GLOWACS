@@ -11,25 +11,27 @@ const authStorageKey='glowacs-auth-v1-'+base;
 const googleReturnPath='/GLOWACS/';
 const googleOrigin='https://kacperjcb.github.io';
 const googleReturnUrl=googleOrigin+googleReturnPath+'?auth=google';
+const androidGoogleReturnUrl=googleOrigin+googleReturnPath+'android-auth.html';
 const googleFlowKey=authStorageKey+'-google-flow';
 const verifierKey=authStorageKey+'-code-verifier';
+const googleFlowLifetime=15*60*1000;
 const usernameDomain='@login.glowacs.invalid';
 const memoryAuth=new Map();
 let rememberAuth=false,restoringAccount=false,authClient=null,authView='login';
 try{rememberAuth=!!localStorage.getItem(authStorageKey)}catch{}
 const savedAuth={
  getItem(key){
-  if(key===verifierKey){try{return sessionStorage.getItem(key)}catch{return null}}
+  if(key===verifierKey){try{return googleFlowStorage().getItem(key)}catch{return null}}
   if(rememberAuth)try{return localStorage.getItem(key)}catch{}
   return memoryAuth.get(key)??null;
  },
  setItem(key,value){
-  if(key===verifierKey){sessionStorage.setItem(key,value);return}
+  if(key===verifierKey){googleFlowStorage().setItem(key,value);return}
   memoryAuth.set(key,value);
   if(rememberAuth)try{localStorage.setItem(key,value)}catch{rememberAuth=false}
  },
  removeItem(key){
-  if(key===verifierKey){try{sessionStorage.removeItem(key)}catch{}return}
+  if(key===verifierKey){try{googleFlowStorage().removeItem(key)}catch{}return}
   memoryAuth.delete(key);
   if(rememberAuth)try{localStorage.removeItem(key)}catch{}
  }
@@ -176,9 +178,10 @@ function chooseRememberAuth(requested){
  }
  rememberAuth=requested;
 }
-function canUseGoogle(){
- return ready&&cfg.googleLogin===true&&location.origin===googleOrigin&&!window.glowacsRestAlarm;
-}
+function androidGoogle(){return window.glowacsRestAlarm?.platform==='android'&&location.origin==='https://appassets.androidplatform.net'}
+// The Android app can be restarted while the system browser is open.
+function googleFlowStorage(){return androidGoogle()?localStorage:sessionStorage}
+function canUseGoogle(){return ready&&cfg.googleLogin===true&&(location.origin===googleOrigin||androidGoogle())}
 let googleAvailability,googleNavigating=false;
 async function showGoogleButton(){
  const section=$('googleAuth');
@@ -194,15 +197,17 @@ async function startGoogleLogin(button){
  if(!canUseGoogle()||loginBusy||account)return;
  loginBusy=button.disabled=true;
  try{
-  sessionStorage.setItem(googleFlowKey,JSON.stringify({started:Date.now(),remember:!!$('rememberLogin')?.checked,plan:resumePlan}));
+  const android=androidGoogle();
+  googleFlowStorage().setItem(googleFlowKey,JSON.stringify({started:Date.now(),remember:!!$('rememberLogin')?.checked,plan:resumePlan}));
   const {data,error}=await auth().signInWithOAuth({provider:'google',options:{
-   redirectTo:googleReturnUrl,skipBrowserRedirect:true,queryParams:{prompt:'select_account'}
+   redirectTo:android?androidGoogleReturnUrl:googleReturnUrl,skipBrowserRedirect:true,queryParams:{prompt:'select_account'}
   }});
   if(error)throw error;
   const destination=new URL(data.url);
   if(destination.origin!==base||destination.pathname!=='/auth/v1/authorize')throw Error('invalid_oauth_url');
-  googleNavigating=true;
+  googleNavigating=!android;
   location.assign(destination.href);
+  if(android)loginBusy=button.disabled=false;
  }catch{
   clearGoogleFlow();
   googleNavigating=loginBusy=button.disabled=false;
@@ -210,22 +215,35 @@ async function startGoogleLogin(button){
  }
 }
 function clearGoogleFlow(){
- try{sessionStorage.removeItem(googleFlowKey);sessionStorage.removeItem(verifierKey)}catch{}
+ try{const storage=googleFlowStorage();storage.removeItem(googleFlowKey);storage.removeItem(verifierKey)}catch{}
+}
+function pendingGoogleFlow(){
+ try{
+  const pending=JSON.parse(googleFlowStorage().getItem(googleFlowKey)||'null');
+  const elapsed=Date.now()-pending?.started;
+  if(elapsed>=0&&elapsed<=googleFlowLifetime)return pending;
+ }catch{}
+ clearGoogleFlow();
+ return null;
 }
 async function restoreAccountOrGoogle(){
- if(!canUseGoogle()||location.pathname!==googleReturnPath||!location.search){
-  await restoreAccount();
-  return;
- }
+ if(androidGoogle())pendingGoogleFlow();
+ if(!canUseGoogle()||location.pathname!==googleReturnPath||!location.search)return restoreAccount();
  const callback=new URL(location.href);
- if(callback.searchParams.get('auth')!=='google'){await restoreAccount();return}
+ if(callback.searchParams.get('auth')!=='google')return restoreAccount();
  history.replaceState(null,'',callback.pathname);
+ await finishGoogleLogin(callback.searchParams.has('error')?null:callback.searchParams.get('code'));
+}
+function acceptAndroidGoogleReturn(code){
+ if(androidGoogle()&&canUseGoogle()&&!account)finishGoogleLogin(code);
+}
+async function finishGoogleLogin(code){
+ if(loginBusy||account)return;
  loginBusy=restoringAccount=true;
  tab='account';render();
  try{
-  const pending=JSON.parse(sessionStorage.getItem(googleFlowKey)||'null');
-  const code=callback.searchParams.get('code');
-  if(!pending||Date.now()-pending.started>15*60*1000||!code||callback.searchParams.has('error'))throw Error('invalid_oauth_callback');
+  const pending=pendingGoogleFlow();
+  if(!pending||typeof code!=='string'||!code)throw Error('invalid_oauth_callback');
   chooseRememberAuth(pending.remember===true);
   const {data,error}=await auth().exchangeCodeForSession(code);
   if(error)throw error;
