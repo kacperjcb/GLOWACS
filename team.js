@@ -1,6 +1,54 @@
 'use strict';
 // The official auth client retains the session locally only when requested.
-if(location.hash?.includes('access_token='))history.replaceState(null,'',location.pathname);
+const resetFragment=new URLSearchParams(location.hash.slice(1));
+const recoveryReturn=resetFragment.get('type')==='recovery'||new URLSearchParams(location.search).get('auth')==='recovery';
+let recoveryClient=null,recoveryMode=false;
+const recoveryUrl=()=>googleOrigin+googleReturnPath;
+function passwordRecoveryAuth(){
+ if(!recoveryClient)recoveryClient=window.supabase.createClient(base,cfg.key,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false,flowType:'implicit',storageKey:authStorageKey+'-recovery'}});
+ return recoveryClient.auth;
+}
+async function sendPasswordRecovery(){
+ const email=$('email')?.value.trim();
+ if(!email||!email.includes('@')||email.endsWith(usernameDomain))return toast(localeText('Podaj prawdziwy adres e-mail konta.','Enter your real account email.'));
+ loginBusy=true;
+ try{
+  const {error}=await passwordRecoveryAuth().resetPasswordForEmail(email,{redirectTo:recoveryUrl()});
+  if(error)throw error;
+  toast(localeText('Jeśli konto istnieje, otrzymasz link do zmiany hasła.','If the account exists, you will receive a password reset link.'));
+ }finally{loginBusy=false}
+}
+async function beginPasswordRecovery(){
+ loginBusy=true;
+ try{
+  if(resetFragment.get('type')!=='recovery'||!resetFragment.get('access_token')||!resetFragment.get('refresh_token'))throw Error('invalid_recovery_link');
+  const {error}=await passwordRecoveryAuth().setSession({access_token:resetFragment.get('access_token'),refresh_token:resetFragment.get('refresh_token')});
+  if(error)throw error;
+  recoveryMode=true;authView='reset';
+ }catch{authView='forgot';toast(localeText('Link jest nieważny lub wygasł. Poproś o nowy.','The link is invalid or expired. Request a new one.'))}
+ finally{resetFragment.delete('access_token');resetFragment.delete('refresh_token');history.replaceState(null,'',googleReturnPath);loginBusy=false;go('account')}
+}
+async function finishPasswordRecovery(){
+ if(!recoveryMode)return;
+ const password=$('newPassword').value,repeat=$('repeatPassword').value;
+ if(password.length<8||password!==repeat)return toast(localeText('Podaj dwa identyczne hasła (minimum 8 znaków).','Enter two matching passwords (at least 8 characters).'));
+ loginBusy=true;
+ try{
+  const {error}=await passwordRecoveryAuth().updateUser({password});
+  if(error)throw error;
+  await passwordRecoveryAuth().signOut({scope:'local'});
+  recoveryMode=false;authView='login';go('account');toast(localeText('Hasło zmienione. Zaloguj się nowym hasłem.','Password changed. Sign in with your new password.'));
+ }finally{loginBusy=false}
+}
+function recoveryPage(){
+ const reset=authView==='reset';
+ return heading(reset?localeText('Ustaw nowe hasło','Set a new password'):localeText('Nie pamiętasz hasła?','Forgot your password?'),'')+
+ '<form class="panel stack auth-panel" data-auth-form="'+authView+'">'+
+ (reset?'<label>'+localeText('Nowe hasło','New password')+'<input type="password" id="newPassword" autocomplete="new-password" minlength="8" required></label><label>'+localeText('Powtórz hasło','Repeat password')+'<input type="password" id="repeatPassword" autocomplete="new-password" minlength="8" required></label>':'<label>'+localeText('Adres e-mail konta','Account email')+'<input type="email" id="email" autocomplete="email" required></label><small>'+localeText('Odzyskanie hasła wymaga dostępu do skrzynki e-mail.','Password recovery requires access to your email inbox.')+'</small>')+
+ '<button type="submit" class="primary">'+(reset?localeText('Zapisz nowe hasło','Save new password'):localeText('Wyślij link','Send reset link'))+'</button>'+(!reset?teamBtn('back-login',localeText('Wróć do logowania','Back to sign in'),'mini ghost'):'')+'</form>';
+}
+
+if(location.hash?.includes('access_token=')&&!recoveryReturn)history.replaceState(null,'',location.pathname);
 const cfg=window.GLOWACS_CONFIG||{}, base=(cfg.url||'').trim().replace(/\/$/,'');
 const ready=/^https:\/\/[a-z0-9-]+\.supabase\.co$/.test(base)&&/^sb_publishable_[a-zA-Z0-9_-]+$/.test(cfg.key);
 let account=null,team=[],roles=[],filterPerson='',filterDate='',filterStatus='',searchWorkout='',pageLimit=30;
@@ -153,7 +201,7 @@ function loadAccount(session,r){
  status(()=>blocked?localeText('Konflikt · Konto','Conflict · Account'):dirty?localeText('Oczekuje na zapis','Waiting to save'):localeText('✓ Konto online','✓ Account online'));
 }
 async function restoreAccount(){
- if(!rememberAuth||!ready||loginBusy||account)return;
+ if(!rememberAuth||!ready||loginBusy||account||recoveryMode)return;
  loginBusy=restoringAccount=true;
  status(()=>localeText('Przywracanie sesji…','Restoring session…'));render();
  try{
@@ -227,6 +275,8 @@ function pendingGoogleFlow(){
  return null;
 }
 async function restoreAccountOrGoogle(){
+ if(recoveryReturn&&location.origin===googleOrigin)return beginPasswordRecovery();
+ if(new URLSearchParams(location.search).get('auth')==='forgot'&&location.origin===googleOrigin){authView='forgot';history.replaceState(null,'',googleReturnPath);go('account');return;}
  if(androidGoogle())pendingGoogleFlow();
  if(!canUseGoogle()||location.pathname!==googleReturnPath||!location.search)return restoreAccount();
  const callback=new URL(location.href);
@@ -277,20 +327,23 @@ async function openPasswordOrGoogleAccount(data,nick='',requested=false){
  else if(requested&&!rememberAuth)toast(localeText('Zalogowano. Przeglądarka nie pozwoliła zapamiętać sesji.','Signed in. Your browser blocked saving the session.'));
  if(dirty&&!blocked)await sync();
 }
-async function login(register){
+async function login(register,emailSignup=false){
  if(loginBusy||account)return;
  const nick=$('loginAlias')?.value.trim()||'';
  if(nick&&!aliasValue(nick))return toast(localeText('Wybierz pseudonim bez adresu e-mail i identyfikatora.','Choose a nickname without an email address or account ID.'));
  const loginName=$('email').value.trim(),password=$('password').value;
- const usernameSignup=register&&cfg.usernameSignup===true;
+ const usernameSignup=register&&!emailSignup&&cfg.usernameSignup===true;
  const email=!usernameSignup&&loginName.includes('@')?loginName:usernameAddress(loginName);
  if(!ready||!email||password.length<8){toast(localeText('Podaj prawidłowy login i hasło o długości co najmniej 8 znaków.','Enter a valid username and a password of at least 8 characters.'));return}
  if(usernameSignup&&new TextEncoder().encode(password).length>72)return toast(localeText('Hasło jest za długie.','The password is too long.'));
  loginBusy=true;status(()=>localeText('Łączenie…','Connecting…'));
  try{
   if(register&&!usernameSignup){
-   await request('/auth/v1/signup',{email,password,...(nick?{data:{glowacs_alias:nick}}:{})});
-   openModal(localeText('Sprawdź pocztę','Check your email'),('<p>'+localeText('Jeśli rejestracja się powiodła, potwierdź adres w wiadomości, a następnie zaloguj się tutaj.','If registration succeeded, confirm your address using the email and then sign in here.')+'</p>'));status(()=>localeText('Tryb gościa','Guest mode'));return;
+   if(!loginName.includes('@')||email.endsWith(usernameDomain))return toast(localeText('Podaj adres e-mail.','Enter an email address.'));
+   const {data,error}=await auth().signUp({email,password,options:{data:nick?{glowacs_alias:nick}:{}}});
+   if(error)throw error;
+   if(data.session){await openPasswordOrGoogleAccount(data,nick,false);return}
+   openModal(localeText('Sprawdź pocztę','Check your email'),'<p>'+localeText('Jeżeli serwer wymaga potwierdzenia, sprawdź wiadomość e-mail.','If the server requires verification, check your email.')+'</p>');return;
   }
   if(usernameSignup){
    await request('/functions/v1/glowacs-register',{username:loginName.toLowerCase(),password,nickname:nick});
@@ -324,7 +377,7 @@ const isCoach=()=>['coach','admin'].includes(account?.role);
 const rolePL=r=>({client:localeText('Podopieczny','Athlete'),coach:localeText('Trener','Coach'),admin:'Administrator'})[r]||'';
 function showAuth(view){
  if(account){go('account');return}
- if(loginBusy)return;
+ if(loginBusy||recoveryMode)return;
  const email=$('email')?.value||'';
  authView=view;
  go('account');
@@ -333,8 +386,9 @@ function showAuth(view){
 function authPage(){
  if(!ready)return heading(localeText('Konto','Account'),localeText('W trybie gościa treningi zapisują się w tej przeglądarce.','In guest mode, workouts are stored in this browser.'))+
   ('<div class="panel stack"><h2>'+localeText('Tryb lokalny','Local mode')+'</h2><p>'+localeText('Właściciel strony musi jeszcze połączyć aplikację z Supabase w pliku config.js.','The site owner still needs to connect the app to Supabase in config.js.')+'</p></div>');
- const signup=authView==='signup';
- const usernameSignup=signup&&cfg.usernameSignup===true;
+ if(authView==='forgot'||authView==='reset')return recoveryPage();
+ const signup=authView==='signup'||authView==='signup-email';
+ const usernameSignup=authView==='signup'&&cfg.usernameSignup===true;
  const identifierLabel=usernameSignup?localeText('Login','Username'):signup?localeText('E-mail','Email'):localeText('Login lub e-mail','Username or email');
  return heading(signup?localeText('Załóż konto','Create account'):localeText('Zaloguj się','Sign in'),signup?localeText('Zapisuj treningi na koncie i korzystaj z nich na różnych urządzeniach.','Save workouts to your account and access them across devices.'):localeText('Otwórz swój dziennik treningowy.','Open your workout log.'))+
   '<form class="panel stack auth-panel" data-auth-form="'+authView+'">'+
@@ -346,6 +400,8 @@ function authPage(){
   (signup?('<label>'+localeText('Pseudonim (opcjonalnie)','Nickname (optional)')+'<input name="nickname" autocomplete="nickname" maxlength="80" id="loginAlias" placeholder="'+localeText('np. KacperFit','e.g. KacperFit')+'"></label><small>'+localeText('Pseudonim jest widoczny przy udostępnianych planach i w zespole.','Your nickname appears on shared plans and in your team.')+'</small>'):
    '<label class="row"><input type="checkbox" id="rememberLogin" '+(rememberAuth?'checked':'')+('> '+localeText('Zapamiętaj mnie na tym urządzeniu','Remember me on this device')+'</label><small>'+localeText('Zaznacz tylko na zaufanym urządzeniu.','Select only on a trusted device.')+'</small>'))+
   '<button class="primary" type="submit">'+(signup?localeText('Załóż konto','Create account'):localeText('Zaloguj się','Sign in'))+'</button>'+
+  (!signup?teamBtn('forgot-password',localeText('Nie pamiętasz hasła?','Forgot your password?'),'mini ghost'):'')+
+  (signup&&cfg.usernameSignup===true?teamBtn(usernameSignup?'signup-email':'signup-username',usernameSignup?localeText('Zarejestruj e-mailem','Register with email'):localeText('Zarejestruj loginem','Register with username'),'mini ghost'):'')+
   '<div class="row auth-switch"><small>'+(signup?localeText('Masz już konto?','Already have an account?'):localeText('Nie masz jeszcze konta?','New here?'))+'</small>'+
   btn(signup?'show-login':'show-signup',signup?localeText('Przejdź do logowania','Go to sign in'):localeText('Przejdź do rejestracji','Go to registration'),'mini ghost')+'</div></form>';
 }
@@ -489,12 +545,14 @@ document.addEventListener('submit',async e=>{
  if(loginBusy)return;
  const button=form.querySelector('button[type="submit"]');
  button.disabled=true;
- try{await guarded(()=>login(form.dataset.authForm==='signup'))}
+ try{await guarded(()=>form.dataset.authForm==='forgot'?sendPasswordRecovery():form.dataset.authForm==='reset'?finishPasswordRecovery():login(form.dataset.authForm.startsWith('signup'),form.dataset.authForm==='signup-email'))}
  finally{button.disabled=false}
 });
 document.addEventListener('click',e=>{
  const b=e.target.closest('[data-cloud]');if(!b||!b.dataset.cloud||b.disabled)return;
  if(b.dataset.cloud==='google-login'){startGoogleLogin(b);return}
+ const views={'forgot-password':'forgot','back-login':'login','signup-email':'signup-email','signup-username':'signup'};
+ if(views[b.dataset.cloud]){showAuth(views[b.dataset.cloud]);return}
  b.disabled=true;guarded(()=>handleTeam(b)).finally(()=>b.disabled=false)
 });
 const refreshInterval=2500;
@@ -545,6 +603,6 @@ window.addEventListener('pagehide',()=>{if(account&&dirty)pending()});
 window.addEventListener('pageshow',e=>{
  if(!e.persisted)return;
  if(googleNavigating){googleNavigating=loginBusy=false;clearGoogleFlow();render()}
- if(!account)restoreAccount();else liveBook(true);
+ if(!account&&!recoveryMode)restoreAccount();else if(account)liveBook(true);
 });
 setInterval(()=>{if(account&&dirty&&!blocked&&navigator.onLine)sync()},30000);
