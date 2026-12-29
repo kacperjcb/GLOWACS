@@ -17,7 +17,8 @@
   <h1>Glowacs</h1>
   <p>Wróć do aplikacji, aby dokończyć logowanie.</p>
   <a id="openApp">Wróć do standardowego Glowacs</a>
-  <a id="openAuto" style="margin-top:12px">Wróć do GLOWACS AutoREC</a>
+  <a id="openAuto" style="margin-top:12px">Wróć do GLOWACS AutoREC 3.9</a>
+  <a id="openAuto391" style="margin-top:12px">Wróć do GLOWACS AutoREC 3.9.1</a>
 </main>
 <script>
   const params=new URLSearchParams(location.search);
@@ -34,6 +35,9 @@
   document.getElementById("openAuto").href=/Chrome\//.test(navigator.userAgent)&&!/Firefox\//.test(navigator.userAgent)
     ? "intent://auth/google?"+result+"#Intent;scheme=pl.glowacs.training.v39;package=pl.glowacs.training.v39;end"
     : "pl.glowacs.training.v39://auth/google?"+result;
+  document.getElementById("openAuto391").href=/Chrome\//.test(navigator.userAgent)&&!/Firefox\//.test(navigator.userAgent)
+    ? "intent://auth/google?"+result+"#Intent;scheme=pl.glowacs.training.v391;package=pl.glowacs.training.v391;end"
+    : "pl.glowacs.training.v391://auth/google?"+result;
 </script>
 </body>
 </html>
