@@ -19,6 +19,7 @@
   <a id="openApp">Wróć do standardowego Glowacs</a>
   <a id="openAuto" style="margin-top:12px">Wróć do GLOWACS AutoREC 3.9</a>
   <a id="openAuto391" style="margin-top:12px">Wróć do GLOWACS AutoREC 3.9.1</a>
+  <a id="openAuto392" style="margin-top:12px">Wróć do GLOWACS AutoREC 3.9.2</a>
 </main>
 <script>
   const params=new URLSearchParams(location.search);
@@ -38,6 +39,9 @@
   document.getElementById("openAuto391").href=/Chrome\//.test(navigator.userAgent)&&!/Firefox\//.test(navigator.userAgent)
     ? "intent://auth/google?"+result+"#Intent;scheme=pl.glowacs.training.v391;package=pl.glowacs.training.v391;end"
     : "pl.glowacs.training.v391://auth/google?"+result;
+  document.getElementById("openAuto392").href=/Chrome\//.test(navigator.userAgent)&&!/Firefox\//.test(navigator.userAgent)
+    ? "intent://auth/google?"+result+"#Intent;scheme=pl.glowacs.training.v392;package=pl.glowacs.training.v392;end"
+    : "pl.glowacs.training.v392://auth/google?"+result;
 </script>
 </body>
 </html>
